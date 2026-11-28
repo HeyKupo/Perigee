@@ -1,18 +1,20 @@
 ﻿using ECommons.GameHelpers;
 using ICE.ConfigFiles;
+using ICE.Utilities.Cosmic_Helper;
 using ICE.Utilities.Dailies;
 
 namespace ICE.Ui.MainUi.ModeSelect_Modes
 {
     /// <summary>
-    /// Dailies mode settings, shown under the mode list when Dailies is selected: perk priorities and the
-    /// hard-mission opt-in (per character), and whether DoL relics wait for the max research bonus.
+    /// Dailies mode settings, shown under the mode list when Dailies is selected: perk priorities, moon priority and
+    /// the hard-mission opt-in (per character), and whether DoL relics wait for the max research bonus.
     /// </summary>
     internal static class Dailies_Settings
     {
         public static void Draw()
         {
             DrawPerks();
+            DrawMoonPriority();
             DrawHardMissions();
             DrawDoLAtMaxBonus();
         }
@@ -77,6 +79,57 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
             {
                 var ov = OverrideFor(cid);
                 ov.Dailies_Perks = DailiesPerks.Format(entries);
+                C.Save();
+            }
+        }
+
+        internal static bool IsMoonPriorityOverridden()
+            => C.CharacterOverrides.TryGetValue((ulong)Player.CID, out var ov) && ov.Dailies_MoonPriority != null;
+
+        /// <summary>
+        /// Per-character moon priority for "Moon today": among moons about equally good for the top perk, the higher one
+        /// wins. Never overrides the top perk (a moon that's the only one with needed research still wins).
+        /// </summary>
+        private static void DrawMoonPriority()
+        {
+            var cid = (ulong)Player.CID;
+            if (cid == 0)
+                return;
+
+            var order = MoonChoice.Current();
+            var changed = false;
+            ImGui.Text($"Moon priority (this character{(IsMoonPriorityOverridden() ? "" : ", using default")}): breaks ties between moons about equally good for the top perk");
+            for (var i = 0; i < order.Count; i++)
+            {
+                ImGui.PushID($"moon{i}");
+                if (ImGui.ArrowButton("up", ImGuiDir.Up) && i > 0)
+                {
+                    (order[i - 1], order[i]) = (order[i], order[i - 1]);
+                    changed = true;
+                }
+                ImGui.SameLine();
+                if (ImGui.ArrowButton("down", ImGuiDir.Down) && i < order.Count - 1)
+                {
+                    (order[i + 1], order[i]) = (order[i], order[i + 1]);
+                    changed = true;
+                }
+                ImGui.SameLine();
+                ImGui.Text($"{i + 1}. {CosmicMoonRegistry.GetDisplayName(order[i])}");
+                ImGui.PopID();
+            }
+            if (IsMoonPriorityOverridden())
+            {
+                if (ImGui.SmallButton("Reset to default##moons"))
+                {
+                    C.CharacterOverrides[cid].Dailies_MoonPriority = null;
+                    C.Save();
+                }
+            }
+
+            if (changed)
+            {
+                var ov = OverrideFor(cid);
+                ov.Dailies_MoonPriority = MoonChoice.Format(order);
                 C.Save();
             }
         }

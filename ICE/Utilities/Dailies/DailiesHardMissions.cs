@@ -24,6 +24,18 @@ public class DailiesHardMissions
     public static readonly uint[] DoHJobs = { 8, 9, 10, 11, 12, 13, 14, 15 };
     public static readonly uint[] DoLJobsAll = { 16, 17, 18 };
 
+    /// <summary>Every provisional / EX / EX+ group on every class (what Gold Completion and Relic Grind take on).</summary>
+    public static DailiesHardMissions Everything() => new()
+    {
+        Allowed = true,
+        ProvisionalA = true,
+        DoL = true,
+        DoLJobs = DoLJobsAll.ToHashSet(),
+        DoHEx = true,
+        DoHExPlus = true,
+        ExPlusJobs = DoHJobs.ToHashSet(),
+    };
+
     /// <summary>The current character's setting (per-character override, else the global default).</summary>
     public static DailiesHardMissions Current() => Parse(Char_Info.Dailies_HardMissions);
 

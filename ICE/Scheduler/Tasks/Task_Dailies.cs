@@ -197,13 +197,23 @@ namespace ICE.Scheduler.Tasks
                 criticals.UnionWith(jm.Critical);
             }
 
+            var chain = DailiesMissionState.GoldChain();
+            MoonChoice.RememberChain(Player.Territory.RowId, chain);
+            return DailiesPlanner.Evaluate(chain, boards, Excluded(), criticals, provisionals: provisionals,
+                dronebitsCapped: DronebitsCapped());
+        }
+
+        /// <summary>Never picked: done today (incl. failed), skipped this run, and ICE's unsupported list.</summary>
+        internal static HashSet<uint> Excluded()
+        {
             var excluded = new HashSet<uint>(DailiesDoneTracker.DoneToday((ulong)Player.CID));
             excluded.UnionWith(_skipped);
             excluded.UnionWith(UnsupportedMissions.Ids);
-
-            var capped = DailiesReader.TryReadDronebits(out var bits, out var cap) && cap > 0 && bits >= cap;
-            return DailiesPlanner.Evaluate(DailiesMissionState.GoldChain(), boards, excluded, criticals, capped, provisionals);
+            return excluded;
         }
+
+        internal static bool DronebitsCapped()
+            => DailiesReader.TryReadDronebits(out var bits, out var cap) && cap > 0 && bits >= cap;
 
         private static void Stop(string message)
         {

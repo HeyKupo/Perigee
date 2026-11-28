@@ -27,6 +27,15 @@ public partial class Config
     /// </summary>
     public Dictionary<ulong, DailiesDay> Dailies_Today { get; set; } = new();
 
+    /// <summary>
+    /// Dailies: moon priority for "Moon today", as territory ids in order ("1237,1291,1310,1319"); empty = oldest first.
+    /// Global default; per character via CharacterOverride.Dailies_MoonPriority (read through Char_Info).
+    /// </summary>
+    public string Dailies_MoonPriority { get; set; } = "";
+
+    /// <summary>Dailies: each character's gold chain per moon (territory id), as last seen there, for "Moon today".</summary>
+    public Dictionary<ulong, Dictionary<uint, int>> Dailies_Chains { get; set; } = new();
+
     public class DailiesDay
     {
         /// <summary>UTC date of the daily reset this entry belongs to.</summary>

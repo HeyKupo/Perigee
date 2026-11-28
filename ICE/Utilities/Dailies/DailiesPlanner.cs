@@ -94,6 +94,12 @@ public static class DailiesPlanner
     public record PoolEntry(uint Id, string Research, int Usable, double Value, double Xp, int Tier, float? Distance, float? MapDistance, double GoldRate,
         double Seconds, bool Estimated);
 
+    /// <summary>
+    /// What to plan for, when not the Dailies mode's own settings: another mode's goal (MoonChoice), as perks in
+    /// priority order, which hard missions count, and which classes take part (null = all).
+    /// </summary>
+    public record Objective(List<DailiesPerk> Perks, DailiesHardMissions Hard, IReadOnlySet<uint>? Jobs);
+
     public class Plan
     {
         public uint Territory;
@@ -115,6 +121,8 @@ public static class DailiesPlanner
         public DailiesHardMissions Hard = new();
         public List<string> Notes = new();
         public bool AtHub;                      // every DoL mission counts as area (see Location)
+        /// <summary>Planned for a moon the player isn't on ("Moon today"): no boards, nothing "up", DoL counts as area.</summary>
+        public bool Remote;
 
         /// <summary>The next pick: the first class in the order that has a mission; null when nothing fits.</summary>
         public ClassEval? Next => Order.FirstOrDefault(c => c.PickedMission != 0);
@@ -127,19 +135,25 @@ public static class DailiesPlanner
     /// <param name="boards">Missions last seen on each class's board (job id → mission ids). The board shows
     /// only a subset of a class's missions, so picks are limited to it when known.</param>
     /// <param name="criticalsUp">Critical missions currently up (from the mission window), if known.</param>
+    /// <param name="territory">Plan for another moon (default: the one the player is on). Its boards and what's up there
+    /// can't be read, so pass no boards: every eligible mission on that moon counts, and DoL missions count as area.</param>
     public static Plan Evaluate(int? chainCount, IReadOnlyDictionary<uint, HashSet<uint>> boards, IReadOnlySet<uint>? doneToday = null,
-        IReadOnlySet<uint>? criticalsUp = null, bool dronebitsCapped = false, IReadOnlySet<uint>? provisionalsUp = null)
+        IReadOnlySet<uint>? criticalsUp = null, bool dronebitsCapped = false, IReadOnlySet<uint>? provisionalsUp = null,
+        uint? territory = null, Objective? objective = null)
     {
+        var here = Player.Territory.RowId;
         var plan = new Plan
         {
-            Territory = Player.Territory.RowId,
+            Territory = territory ?? here,
             ChainCount = chainCount,
-            Perks = DailiesPerks.Current(),
+            Perks = objective?.Perks ?? DailiesPerks.Current(),
         };
+        plan.Remote = plan.Territory != here;
         var chain = chainCount ?? -1; // -1 = unknown: treated as a running chain (safe side)
         _locationCache.Clear();
         _banded.Clear();
-        plan.AtHub = _atHub = AtHub();
+        _remote = plan.Remote;
+        plan.AtHub = _atHub = !plan.Remote && AtHub();
 
         plan.DronebitsCapped = dronebitsCapped;
         // Credit caps (HUD): at a cap that currency is wasted, so the Credit perk stops counting it
@@ -147,7 +161,7 @@ public static class DailiesPlanner
         if (DailiesReader.TryReadCredits(out var cosmo, out var cosmoCap, out var moonCredit, out var moonCreditCap))
         {
             plan.CosmoCapped = cosmo >= cosmoCap;
-            plan.MoonCapped = moonCreditCap > 0 && moonCredit >= moonCreditCap;
+            plan.MoonCapped = !plan.Remote && moonCreditCap > 0 && moonCredit >= moonCreditCap; // the HUD shows this moon's
             if (plan.CosmoCapped || plan.MoonCapped)
                 plan.Notes.Add($"At the cap: {string.Join(" and ", new[] { plan.CosmoCapped ? $"Cosmocredit {cosmo}/{cosmoCap}" : null, plan.MoonCapped ? $"moon credit {moonCredit}/{moonCreditCap}" : null }.Where(x => x != null))}; the Credit perk ignores {(plan.CosmoCapped && plan.MoonCapped ? "credit amounts" : "it")}.");
         }
@@ -167,7 +181,7 @@ public static class DailiesPlanner
         // EX, EX+ and provisional missions only with the character's opt-in: whether a character can gold them
         // depends on gear, melds, soul crystal, food/tincture — the player knows, the planner can't tell.
         plan.GoldAboveCredit = DailiesPerks.AboveChainPerks(plan.Perks, DailiesPerk.Gold);
-        plan.Hard = DailiesHardMissions.Current();
+        plan.Hard = objective?.Hard ?? DailiesHardMissions.Current();
         BuildSpawners(plan);
         if (criticalsUp != null)
             plan.CriticalsUp = criticalsUp.ToHashSet();
@@ -213,7 +227,9 @@ public static class DailiesPlanner
             ComputeRelic(eval, classInfo, stages, plan);
             ComputeMissions(eval, plan);
 
-            if (eval.Level < 10)
+            if (objective?.Jobs != null && !objective.Jobs.Contains(job))
+                eval.Reason = "Not in this mode";
+            else if (eval.Level < 10)
                 eval.Reason = "Below level 10";
             else if (eval.EligibleMissions.Count == 0)
                 eval.Reason = eval.IsLeveling ? "No D/C/B missions here at this level" : "No regular A-rank missions here";
@@ -445,8 +461,9 @@ public static class DailiesPlanner
         {
             var (seconds, estimated) = ExpectedSeconds(x.m, x.rec);
             return new PoolEntry(x.id, PoolResearchText(x.m.RelicXpInfo, eval), UsefulAmount(x.m.RelicXpInfo, usableLeft),
-                TimedResearchValue(x.m, x.rec, eval), eval.IsLeveling ? XpWeight(x.m, eval.Level) : 0, Location(x.m).Tier, IsDoL(x.m) ? DoLDistance(x.m) : null,
-                IsDoL(x.m) ? MapDistance(x.m) : null, x.rec.Rate, seconds, estimated);
+                TimedResearchValue(x.m, x.rec, eval), eval.IsLeveling ? XpWeight(x.m, eval.Level) : 0, Location(x.m).Tier,
+                IsDoL(x.m) && !plan.Remote ? DoLDistance(x.m) : null,
+                IsDoL(x.m) && !plan.Remote ? MapDistance(x.m) : null, x.rec.Rate, seconds, estimated);
         }).ToList();
 
         eval.PickedMission = ranked[0].id;
@@ -612,6 +629,7 @@ public static class DailiesPlanner
 
     private static readonly Dictionary<uint, (int Tier, bool NearDoL)> _locationCache = new();
     private static bool _atHub;              // set once per plan, so every mission is judged from the same spot
+    private static bool _remote;             // planning another moon: no distances, DoL counts as area
 
     public static string TierName(int tier) => tier switch { 2 => "here", 1 => "area", _ => "far" };
 
@@ -628,7 +646,9 @@ public static class DailiesPlanner
             return cached;
 
         (int, bool) result;
-        if (IsDoL(m))
+        if (IsDoL(m) && _remote)
+            result = (1, false);
+        else if (IsDoL(m))
         {
             var tier = TierFor(MapDistance(m) ?? DoLDistance(m));
             result = (_atHub ? 1 : tier, tier == 2);
@@ -751,7 +771,7 @@ public static class DailiesPlanner
     /// levels 10–49, 50–89, 90+; only D has the first, D and C the second, every rank the third). Checked in game
     /// at level 97 against the XP shown on all four moons (B 10–25, C 4–10, D 2–5).
     /// </summary>
-    private static double XpWeight(CosmicHelper.CosmicInfo m, int level)
+    public static double XpWeight(CosmicHelper.CosmicInfo m, int level)
         => level >= 90 ? m.ExpModifier_3 : level >= 50 ? m.ExpModifier_2 : m.ExpModifier_1;
 
     // ---------- sequential spawners ----------

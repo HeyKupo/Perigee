@@ -16,6 +16,9 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
     internal class Ui_Dailies
     {
         private static DailiesPlanner.Plan? _plan;
+        private static MoonChoice.Result? _moons;
+        private static DateTime _lastMoons = DateTime.MinValue;
+        private const double MoonsRefreshSeconds = 15;   // four full plans: not every 2 s
         private static DailiesReader.SuccessInfo? _successes;
         private static bool _autoRefresh = true;
         private static DateTime _lastRefresh = DateTime.MinValue;
@@ -61,7 +64,19 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
             ImGui.Text(_successes == null
                 ? "Stellar Successes: not read yet (open the window once)"
                 : $"Stellar Successes: {_successes.Points} / {_successes.Target}{(_successes.IsDone ? " — done for today" : "")}");
+            DrawMoons();
             DrawPlan();
+        }
+
+        /// <summary>"Moon today" for Dailies, one line; the reasoning and other modes are in the Moon choice tab.</summary>
+        private static void DrawMoons()
+        {
+            if (_moons is not { Moons.Count: > 0 } r)
+                return;
+            var best = r.Moons[0];
+            ImGui.TextColored(TitleColor, $"Moon today: {MoonChoice.Summary(best, r.Target)}{(best.Here ? " (you're here)" : "")}");
+            ImGui.SameLine();
+            ImGui.TextDisabled("(why, and other modes: Ui → Moon choice)");
         }
 
         private static void Refresh()
@@ -72,6 +87,12 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
             {
                 if (DailiesReader.TryReadSuccesses(out var s))
                     _successes = s;
+                if (_moons == null || (DateTime.Now - _lastMoons).TotalSeconds >= MoonsRefreshSeconds)
+                {
+                    _moons = MoonChoice.Build(ModeSelect.DailiesMode) ?? _moons;
+                    _lastMoons = DateTime.Now;
+                }
+                // Last: the moon plans above reuse the planner's per-plan state.
                 var plan = Task_Dailies.BuildPlan(out var notReady);
                 if (plan != null)
                     _plan = plan;
@@ -311,6 +332,8 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
             sb.AppendLine("ICE Dailies dry run");
             sb.AppendLine($"settings enabled: {SettingsText()}");
             sb.AppendLine(_successes == null ? "stellar successes: not read" : $"stellar successes: {_successes.Points}/{_successes.Target}");
+            if (_moons is { Moons.Count: > 0 } moons)
+                sb.AppendLine($"moon today: {MoonChoice.Summary(moons.Moons[0], moons.Target)}");
             if (_plan != null)
             {
                 var p = _plan;

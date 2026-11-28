@@ -29,6 +29,7 @@ public partial class Config
 
         public string? Dailies_Perks { get; set; } = null;
         public string? Dailies_HardMissions { get; set; } = null;
+        public string? Dailies_MoonPriority { get; set; } = null;
     }
 
     public Dictionary<ulong, CharacterOverride> CharacterOverrides { get; set; } = new();
