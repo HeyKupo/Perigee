@@ -318,7 +318,7 @@ namespace ICE.Scheduler.Tasks
             {
                 if (modeSelected == ModeSelect.RelicMode && C.XPRelicOnlyEnabled)
                 {
-                    IceLogging.ChatInfo("\"Only selected missions\" is enabled for Relic Grind, but no selected missions match your current job. Please select missions for this job, switch jobs, or disable the option.", "[I.C.E.]");
+                    IceLogging.ChatInfo("\"Only selected missions\" is enabled for Relic Grind, but no selected missions match your current job. Please select missions for this job, switch jobs, or disable the option.", "[Perigee]");
                     if (C.PlaySoundAlert)
                     {
                         _ = SoundPlayer.PlaySoundAsync();
@@ -582,7 +582,7 @@ namespace ICE.Scheduler.Tasks
                             Svc.Chat.Print(new()
                             {
                                 Message = warningText,
-                                Name = "I.C.E.",
+                                Name = "Perigee",
                                 Type = Dalamud.Game.Text.XivChatType.Notice
                             });
                             SchedulerMain.DisablePlugin();
@@ -969,7 +969,7 @@ namespace ICE.Scheduler.Tasks
                     Svc.Chat.Print(new()
                     {
                         Message = warningText,
-                        Name = "I.C.E.",
+                        Name = "Perigee",
                         Type = Dalamud.Game.Text.XivChatType.Notice
                     });
                     SchedulerMain.DisablePlugin();
@@ -984,7 +984,7 @@ namespace ICE.Scheduler.Tasks
                     Svc.Chat.Print(new()
                     {
                         Message = warningText,
-                        Name = "I.C.E.",
+                        Name = "Perigee",
                         Type = Dalamud.Game.Text.XivChatType.Notice
                     });
                     SchedulerMain.DisablePlugin();

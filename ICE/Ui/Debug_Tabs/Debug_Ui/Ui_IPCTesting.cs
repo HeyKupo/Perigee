@@ -118,7 +118,7 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
             }
 
             ImGui.Separator();
-            ImGui.Text($"Is ICE Running? | {P.IceIpc.IsRunning()}");
+            ImGui.Text($"Is Perigee Running? | {P.IceIpc.IsRunning()}");
             if (ImGui.Button("Only Missions Via IPC"))
             {
                 HashSet<uint> missionListIds = new() { 1, 3, 4, 7, 9, 11 };
@@ -210,7 +210,7 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
             }
             if (ImGui.Button("Test Toast"))
             {
-                string message = "[I.C.E.] You didn't read the little warning in the mission setup\n" +
+                string message = "[Perigee] You didn't read the little warning in the mission setup\n" +
                     "You need to update autohook for you to be able to fish here on Auxesia. Please swap to testing version";
                 Svc.Chat.Print(new()
                 {

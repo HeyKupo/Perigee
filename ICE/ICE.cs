@@ -16,7 +16,7 @@ namespace ICE;
 
 public sealed partial class ICE : IDalamudPlugin
 {
-    public static string Name => "ICE";
+    public static string Name => "Perigee";
 
     internal static ICE P = null!;
     private Config config;
@@ -81,17 +81,15 @@ public sealed partial class ICE : IDalamudPlugin
         infoWindow = new();
         externalDetails = new();
 
-        EzCmd.Add("/icecosmic", OnCommand, """
+        EzCmd.Add("/perigee", OnCommand, """
             Open plugin interface
-            /ice help - shows all commands
-            /ice clear - removes all missions
-            /ice stop - stops ICE
-            /ice start - Starts ICE
-            /ice add | remove | toggle | only 
-            /ice flag [id] - Opens the map and marks where the area of gathering is.
+            /perigee help - shows all commands
+            /perigee clear - removes all missions
+            /perigee stop - stops Perigee
+            /perigee start - Starts Perigee
+            /perigee add | remove | toggle | only 
+            /perigee flag [id] - Opens the map and marks where the area of gathering is.
             """);
-        EzCmd.Add("/ice", OnCommand);
-        EzCmd.Add("/IceCosmic", OnCommand);
         Init();
         Svc.Framework.Update += Tick;
         Svc.PluginInterface.UiBuilder.Draw += OnDraw;
@@ -333,20 +331,20 @@ public sealed partial class ICE : IDalamudPlugin
         }
         else if (firstArg.ToLower() == "help")
         {
-            string helpMessage = $"- - ICE Commands Help - - \n" +
-                                 $"/ice help - show all available commands\n" +
-                                 $"/ice -> opens the main settings\n" +
-                                 $"/ice s -> opens the settings menu\n" +
+            string helpMessage = $"- - Perigee Commands Help - - \n" +
+                                 $"/perigee help - show all available commands\n" +
+                                 $"/perigee -> opens the main settings\n" +
+                                 $"/perigee s -> opens the settings menu\n" +
                                  $" - - - Mission specific - - - \n" +
-                                 $"/ice stop - Stops ICE\n" +
-                                 $"/ice start - starts ICE \n" +
+                                 $"/perigee stop - Stops Perigee\n" +
+                                 $"/perigee start - starts Perigee \n" +
                                  $"The rest of the commands work by doing a single id/multiple in a row \n" +
-                                 $"EX. /ice add 10 155 185\n" +
-                                 $"/ice add (ids) - enables select missions\n" +
-                                 $"/ice remove (ids) - removes/disables select missions\n" +
-                                 $"/ice toggle (ids) - toggles select mission ids" +
-                                 $"/ice only (ids) - makes only select missions enabled" +
-                                 $"/ice flag (id) - opens the map and flags the mission (if it has one).\n";
+                                 $"EX. /perigee add 10 155 185\n" +
+                                 $"/perigee add (ids) - enables select missions\n" +
+                                 $"/perigee remove (ids) - removes/disables select missions\n" +
+                                 $"/perigee toggle (ids) - toggles select mission ids\n" +
+                                 $"/perigee only (ids) - makes only select missions enabled\n" +
+                                 $"/perigee flag (id) - opens the map and flags the mission (if it has one).\n";
             Svc.Chat.Print(helpMessage);
         }
         else if (firstArg.ToLower() == "overlay")

@@ -8,7 +8,7 @@ namespace ICE.IPC
         public const string Name = "NotificationMaster";
         public const string Repo = "https://github.com/NightmareXIV/NotificationMaster";
 
-        private const string RequesterName = "ICE";
+        private const string RequesterName = "Perigee";
 
         public NotificationMasterIPC() => EzIPC.Init(this, Name, SafeWrapper.AnyException);
 
@@ -67,7 +67,7 @@ namespace ICE.IPC
                 BringGameForeground();
 
             if (C.Notification_Toast)
-                DisplayToastNotification("Cosmic Exploration", "I.C.E. has stopped running");
+                DisplayToastNotification("Cosmic Exploration", "Perigee has stopped running");
 
             if (C.Notification_FlashTaskbar)
                 FlashTaskbarIcon();

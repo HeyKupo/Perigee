@@ -217,7 +217,7 @@ namespace ICE.Scheduler.Tasks
 
         private static void Stop(string message)
         {
-            IceLogging.ChatInfo(message, "[I.C.E.]");
+            IceLogging.ChatInfo(message, "[Perigee]");
             if (C.PlaySoundAlert)
                 _ = SoundPlayer.PlaySoundAsync();
             P.NotificationIPC.NotifyUser();

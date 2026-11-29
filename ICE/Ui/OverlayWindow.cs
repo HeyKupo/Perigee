@@ -16,7 +16,7 @@ namespace ICE.Ui
 {
     internal class OverlayWindow : Window
     {
-        public OverlayWindow() : base("ICE Overlay")
+        public OverlayWindow() : base("Perigee Overlay")
         {
             Flags = ImGuiWindowFlags.None;
             RespectCloseHotkey = false;
@@ -112,7 +112,7 @@ namespace ICE.Ui
             if (ImGui.IsItemHovered())
             {
                 ImGui.BeginTooltip();
-                ImGui.Text("Open ICE");
+                ImGui.Text("Open Perigee");
                 ImGui.EndTooltip();
             }
             ImGui.SameLine();

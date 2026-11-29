@@ -19,9 +19,9 @@ namespace ICE.Ui
     {
         public MainWindow() :
 #if DEBUG
-        base($"Ice's Cosmic Exploration {P.GetType().Assembly.GetName().Version} [Debug Build] ###ICEMainWindow2")
+        base($"Perigee {P.GetType().Assembly.GetName().Version} [Debug Build] ###PerigeeMainWindow")
 #else
-        base($"Ice's Cosmic Exploration {P.GetType().Assembly.GetName().Version} ###ICEMainWindow2")
+        base($"Perigee {P.GetType().Assembly.GetName().Version} ###PerigeeMainWindow")
 #endif
         {
             Flags = ImGuiWindowFlags.NoScrollbar;

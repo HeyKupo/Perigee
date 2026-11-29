@@ -151,7 +151,7 @@ namespace ICE.Scheduler.Tasks
                     if (credits >= C.LunarCreditsCap)
                     {
                         string message = $"You've either hit the Lunar Credit threshold, or gone above it.\n" +
-                                         $"Stopping I.C.E.";
+                                         $"Stopping Perigee.";
                         Notification(message);
                         SchedulerMain.State = IceState.Idle;
                         return true;
@@ -660,7 +660,7 @@ namespace ICE.Scheduler.Tasks
         }
         private static void Notification(string chatMessage)
         {
-            string chatTag = "[I.C.E.]";
+            string chatTag = "[Perigee]";
             IceLogging.ChatInfo(chatMessage, chatTag);
             if (C.PlaySoundAlert)
                 _ = SoundPlayer.PlaySoundAsync();

@@ -138,7 +138,7 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
         private static string BuildReport()
         {
             var sb = new StringBuilder();
-            sb.AppendLine("ICE Moon choice");
+            sb.AppendLine("Perigee Moon choice");
             if (_result == null)
                 return sb.AppendLine("no result").ToString();
             var r = _result;

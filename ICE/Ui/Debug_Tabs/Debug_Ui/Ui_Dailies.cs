@@ -329,7 +329,7 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
         private static string BuildReport()
         {
             var sb = new StringBuilder();
-            sb.AppendLine("ICE Dailies dry run");
+            sb.AppendLine("Perigee Dailies dry run");
             sb.AppendLine($"settings enabled: {SettingsText()}");
             sb.AppendLine(_successes == null ? "stellar successes: not read" : $"stellar successes: {_successes.Points}/{_successes.Target}");
             if (_moons is { Moons.Count: > 0 } moons)

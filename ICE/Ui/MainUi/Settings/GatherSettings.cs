@@ -193,7 +193,7 @@ namespace ICE.Ui.MainUi.Settings
                 C.AutoCordial = AutoCordial;
                 C.Save();
             }
-            ImGuiEx.HelpMarker("Will only work while using ICE and not manual mode\n" +
+            ImGuiEx.HelpMarker("Will only work while using Perigee and not manual mode\n" +
                                "Will also pause pandora cordial usage while on the moon");
             if (ImGui.CollapsingHeader("Cordial Settings"))
             {

@@ -3,8 +3,9 @@
 
 	<PropertyGroup>
 		<Version>1.0.0.7</Version>
-		<Description>Who said we couldn't explore the moon!.</Description>
-		<PackageProjectUrl>https://github.com/goatcorp/ICE</PackageProjectUrl>
+		<Description>Plans and runs your Cosmic Exploration day. Based on Ice's Cosmic Exploration (ICE).</Description>
+		<AssemblyName>Perigee</AssemblyName>
+		<PackageProjectUrl>https://github.com/HeyKupo/Ices-Cosmic-Exploration</PackageProjectUrl>
 		<PackageLicenseExpression>AGPL-3.0-or-later</PackageLicenseExpression>
 		<IsPackable>true</IsPackable>
 		<RootNamespace>ICE</RootNamespace>
@@ -15,7 +16,7 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<Content Include="ICE.json" />
+		<Content Include="Perigee.json" />
 		<EmbeddedResource Include="Resources\TrophyIcons\bronze_trophy.png" />
 		<EmbeddedResource Include="Resources\TrophyIcons\gold_trophy.png" />
 		<EmbeddedResource Include="Resources\TrophyIcons\silver_trophy.png" />

@@ -51,7 +51,7 @@ public static class Settings_TableColumns
         }
 
         ImGuiEx.HelpMarker("Only enable this if you want plan on doing missions YOURSELF. AND NOT AUTOMATING IT. " +
-                           "Or if you're letting a different plugin do all the automating of turning in, craftings, gathering... and not letting I.C.E. handle interacting with those plugins");
+                           "Or if you're letting a different plugin do all the automating of turning in, craftings, gathering... and not letting Perigee handle interacting with those plugins");
     }
 
     private static bool ApplyToAllClasses = true;
