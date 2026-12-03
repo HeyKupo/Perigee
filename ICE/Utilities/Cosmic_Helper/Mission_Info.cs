@@ -161,8 +161,9 @@ public static partial class CosmicHelper
 
         if (researchModule == null || !researchModule->IsLoaded)
         {
-            if (EzThrottler.Throttle("Throttling log message", 3000))
-                IceLogging.Error("Research Module has returned null");
+            // Normal for a few seconds after login or zoning, and while leaving a moon: not an error.
+            if (PlayerHelper.IsInCosmicZone() && EzThrottler.Throttle("Throttling log message", 3000))
+                IceLogging.Debug("Research module not loaded yet");
             return cosmicClassInfo;
         }
 

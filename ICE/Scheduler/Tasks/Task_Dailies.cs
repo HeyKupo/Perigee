@@ -167,6 +167,8 @@ namespace ICE.Scheduler.Tasks
             Mission_Settings.SelectedJob = missionJob;
             IceLogging.Info($"Pick #{_picks}: {(Job)next.Job} → [{missionId}] {sheet.Name} — {next.PickedMissionNote}\n" +
                 $"Perks: {string.Join(" > ", plan.Perks)} | Chain: {plan.ChainCount?.ToString() ?? "?"}", Tag);
+            DailiesDoneTracker.NotePick(missionId,
+                $"pick #{_picks}: {next.PickedMissionNote} | perks {string.Join(" > ", plan.Perks)} | chain {plan.ChainCount?.ToString() ?? "?"}");
             Task_CheckMissions.Dailies_Grab(missionId, missionJob);
             return true;
         }
@@ -199,7 +201,7 @@ namespace ICE.Scheduler.Tasks
 
             var chain = DailiesMissionState.GoldChain();
             MoonChoice.RememberChain(Player.Territory.RowId, chain);
-            return DailiesPlanner.Evaluate(chain, boards, Excluded(), criticals, provisionals: provisionals,
+            return DailiesPlanner.Evaluate(chain, boards, Excluded(), criticals, provisionalsUp: provisionals,
                 dronebitsCapped: DronebitsCapped());
         }
 

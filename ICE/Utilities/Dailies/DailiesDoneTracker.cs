@@ -22,6 +22,17 @@ public static unsafe class DailiesDoneTracker
     public static IReadOnlySet<uint> DoneToday(ulong cid)
         => Today(cid)?.Missions ?? new HashSet<uint>();
 
+    /// <summary>Today's ended missions with details, oldest first (only those ended since details were kept).</summary>
+    public static IReadOnlyList<Config.DailiesDoneEntry> LogToday(ulong cid)
+        => Today(cid)?.Log ?? new List<Config.DailiesDoneEntry>();
+
+    private static uint _activeTerritory;
+    private static uint _activeJob;
+    private static (uint Id, string Note)? _pick;
+
+    /// <summary>Dailies is about to start this mission for this reason; kept with the mission when it ends.</summary>
+    public static void NotePick(uint missionId, string note) => _pick = (missionId, note);
+
     public static uint ActiveMission => _active;
 
     /// <summary>Missions that have ended since the plugin loaded, repeats included (a repeat earns points too).</summary>
@@ -86,6 +97,18 @@ public static unsafe class DailiesDoneTracker
             today.Missions.Add(_active);
             if (_activeRank == WKSManagerCustom.MissionRank.Gold)
                 today.Gold = true;
+            var picked = _pick is { } p && p.Id == _active;
+            today.Log.Add(new Config.DailiesDoneEntry
+            {
+                Id = _active,
+                EndedUtc = DateTime.UtcNow,
+                Result = _activeRank.ToString(),
+                Territory = _activeTerritory,
+                Job = _activeJob,
+                Pick = picked ? _pick!.Value.Note : "",
+            });
+            if (picked)
+                _pick = null;
             C.SaveDebounced();
             EndedCount++;
             LastEnded = DateTime.Now;
@@ -95,5 +118,7 @@ public static unsafe class DailiesDoneTracker
         _activeCid = cid;
         _activeRank = WKSManagerCustom.MissionRank.None;
         ActiveSince = current != 0 ? DateTime.Now : DateTime.MinValue;
+        _activeTerritory = Player.Territory.RowId;
+        _activeJob = (uint)Player.Job;
     }
 }

@@ -14,7 +14,6 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
         public static void Draw()
         {
             DrawPerks();
-            DrawMoonPriority();
             DrawHardMissions();
             DrawDoLAtMaxBonus();
         }
@@ -87,10 +86,11 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
             => C.CharacterOverrides.TryGetValue((ulong)Player.CID, out var ov) && ov.Dailies_MoonPriority != null;
 
         /// <summary>
-        /// Per-character moon priority for "Moon today": among moons about equally good for the top perk, the higher one
-        /// wins. Never overrides the top perk (a moon that's the only one with needed research still wins).
+        /// Per-character moon priority for "Moon today", in every mode: among moons about equally good for what the mode
+        /// is going for, the higher one wins. Never overrides that (a moon that's the only one with needed research still wins).
+        /// Drawn under the mode list, not just for Dailies.
         /// </summary>
-        private static void DrawMoonPriority()
+        internal static void DrawMoonPriority()
         {
             var cid = (ulong)Player.CID;
             if (cid == 0)
@@ -98,7 +98,7 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
 
             var order = MoonChoice.Current();
             var changed = false;
-            ImGui.Text($"Moon priority (this character{(IsMoonPriorityOverridden() ? "" : ", using default")}): breaks ties between moons about equally good for the top perk");
+            ImGui.Text($"Moon priority (this character{(IsMoonPriorityOverridden() ? "" : ", using default")}): breaks ties between moons about equally good for this mode's goal");
             for (var i = 0; i < order.Count; i++)
             {
                 ImGui.PushID($"moon{i}");

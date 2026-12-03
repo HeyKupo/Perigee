@@ -153,7 +153,7 @@ public static class CosmicTables
         private readonly CompletionColumn _completionColumn = new() { Label = "Status" };
         private readonly ClassScoreColumn _classScoreColumn = new() { Label = "Class" };
         private readonly CosmocreditColumn _cosmoColumn = new() { Label = "Cosmo" };
-        private readonly LunarCreditColumn _lunarColumn = new() { Label = "Lunar" };
+        private readonly LunarCreditColumn _lunarColumn = new() { Label = "Moon" };
         private readonly DroneCreditColumn _droneColumn = new() { Label = "Dronebits" };
         private readonly PlanetTokensColumn _planetTokenColumn = new() { Label = "Mount" };
         private readonly SPMColumn _spmColumn = new() { Label = "SPM" };
@@ -947,7 +947,7 @@ public static class CosmicTables
                         ImGui.TableSetupColumn("Kind");
                         ImGui.TableSetupColumn("Score");
                         ImGui.TableSetupColumn("Credits");
-                        ImGui.TableSetupColumn("Planetary");
+                        ImGui.TableSetupColumn("Moon");
                         ImGui.TableSetupColumn("Tokens");
 
                         ImGui.TableHeadersRow();

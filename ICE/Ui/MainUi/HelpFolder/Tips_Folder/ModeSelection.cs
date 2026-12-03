@@ -57,7 +57,7 @@ namespace ICE.Ui.MainUi.HelpFolder.Tips_Folder
             ImGui.TextWrapped("This gives you full control over what missions to run, making it ideal for:");
             ImGui.BulletText("Score Farming — select specific high-value missions");
             ImGui.BulletText("Exp Grinding");
-            ImGui.BulletText("Credit / Planetary Credits / Token farming");
+            ImGui.BulletText("Credit / Moon Credits / Token farming");
             ImGui.TextWrapped(
                 "Basic missions (Ranks D→A) will only pull from the class you started on. " +
                 "Provisional missions (Weather, Timed, and Sequence) and Red Alerts will be picked up " +

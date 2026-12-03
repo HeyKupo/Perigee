@@ -14,11 +14,13 @@
     "dailies",
     "leveling",
     "cosmocredits",
+    "moon credits",
     "lunar credits",
     "missions",
     "crafting",
     "gathering",
     "automation"
   ],
-  "RepoUrl": "https://github.com/HeyKupo/Ices-Cosmic-Exploration"
+  "RepoUrl": "https://github.com/HeyKupo/Perigee",
+  "IconUrl": "https://raw.githubusercontent.com/HeyKupo/Perigee/heykupo/ICE/images/icon.png"
 }

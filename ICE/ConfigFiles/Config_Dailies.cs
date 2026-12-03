@@ -2,8 +2,22 @@
 
 namespace ICE.ConfigFiles;
 
+/// <summary>When the overlay shows the info panel (Moon today, ungolded / critical / provisional missions up).</summary>
+public enum OverlayInfoPanel
+{
+    Never,
+    WhenRelicMaxed,
+    Always,
+}
+
 public partial class Config
 {
+    /// <summary>Overlay info panel. By default it replaces the relic XP section once the current class's relic is maxed.</summary>
+    public OverlayInfoPanel Overlay_InfoPanel { get; set; } = OverlayInfoPanel.WhenRelicMaxed;
+
+    /// <summary>Overlay info panel's collapsible header is open (like Overlay_RelicXpExpanded).</summary>
+    public bool Overlay_InfoExpanded { get; set; } = true;
+
     /// <summary>
     /// Dailies mode: level DoL relics on the max research bonus. A gatherer only works toward a tier
     /// once its bonus is 150% (5 other classes at that tier), so the slower DoL missions never take a
@@ -33,6 +47,9 @@ public partial class Config
     /// </summary>
     public string Dailies_MoonPriority { get; set; } = "";
 
+    /// <summary>On Start (modes with a Moon today): if Moon today is another moon, travel there first (via Cruisingway).</summary>
+    public bool MoonTravel_AtStart { get; set; } = true;
+
     /// <summary>Dailies: each character's gold chain per moon (territory id), as last seen there, for "Moon today".</summary>
     public Dictionary<ulong, Dictionary<uint, int>> Dailies_Chains { get; set; } = new();
 
@@ -44,5 +61,20 @@ public partial class Config
         public HashSet<uint> Missions { get; set; } = new();
         /// <summary>A mission ended at gold since that reset.</summary>
         public bool Gold { get; set; }
+        /// <summary>One entry per mission ended since that reset, with what was picked and why (Dailies tab table).</summary>
+        public List<DailiesDoneEntry> Log { get; set; } = new();
+    }
+
+    public class DailiesDoneEntry
+    {
+        public uint Id { get; set; }
+        public DateTime EndedUtc { get; set; }
+        /// <summary>Last rank seen while it ran (Gold / Silver / Bronze / None).</summary>
+        public string Result { get; set; } = "";
+        public uint Territory { get; set; }
+        /// <summary>The class it was played on.</summary>
+        public uint Job { get; set; }
+        /// <summary>Dailies' pick note ("" = not picked by Dailies: by hand or another mode).</summary>
+        public string Pick { get; set; } = "";
     }
 }

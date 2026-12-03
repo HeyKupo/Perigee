@@ -4,6 +4,11 @@ using ICE.Utilities.Cosmic_Helper;
 using ICE.Utilities.Dailies;
 using System.Collections.Generic;
 using System.Text;
+using Dalamud.Game.ClientState.Objects.Enums;
+using Dalamud.Utility;
+using FFXIVClientStructs.FFXIV.Client.UI;
+using FFXIVClientStructs.FFXIV.Component.GUI;
+using static ECommons.UIHelpers.AddonMasterImplementations.AddonMaster;
 
 namespace ICE.Ui.Debug_Tabs.Debug_Ui
 {
@@ -24,11 +29,152 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
 
         private static readonly Vector4 TitleColor = new(0.6f, 0.8f, 1f, 1);
 
+        private static string _travelCapture = "";
+
+        /// <summary>
+        /// Data for moon travel: nearby NPCs (id, position) and any open travel menu's entries. Used to build the
+        /// Cruisingway / Drivingway steps; run it at each moon's hub and at Bestways Burrow with the menu open.
+        /// </summary>
+        private static void DrawTravelCapture()
+        {
+            if (!ImGui.CollapsingHeader("Travel capture (data for moon travel)"))
+                return;
+            ImGui.TextWrapped("Stand next to Cruisingway (or Drivingway), talk to it until its destination menu is open, then press Capture and Copy.");
+            if (ImGui.Button("Capture##travel"))
+                _travelCapture = CaptureTravel();
+            ImGui.SameLine();
+            if (ImGui.Button("Copy##travel"))
+                ImGui.SetClipboardText(_travelCapture);
+            if (_travelCapture.Length > 0)
+                ImGui.TextUnformatted(_travelCapture);
+            DrawCallbackLog();
+            ImGui.Separator();
+        }
+
+        /// <summary>Window callbacks (FireCallback) as they fire: how the moon list selects a moon, an instance and blasts off.</summary>
+        private static void DrawCallbackLog()
+        {
+            ImGui.Spacing();
+            var on = CallbackLogger.Enabled;
+            if (ImGui.Checkbox("Log window callbacks##travel", ref on))
+                CallbackLogger.SetEnabled(on);
+            ImGui.SameLine();
+            if (ImGui.Button("Copy log##travel"))
+                ImGui.SetClipboardText(string.Join("\n", CallbackLogger.Snapshot()));
+            ImGui.SameLine();
+            if (ImGui.Button("Clear log##travel"))
+                CallbackLogger.Clear();
+            ImGui.TextWrapped("Turn it on, open the moon list, click a different moon, change the instance, then Blast Off. Turn it off afterwards.");
+            foreach (var line in CallbackLogger.Snapshot())
+                ImGui.TextUnformatted(line);
+        }
+
+        private static string CaptureTravel()
+        {
+            var sb = new StringBuilder();
+            var territory = Player.Territory.RowId;
+            sb.AppendLine($"Territory {territory} ({CosmicMoonRegistry.GetDisplayName(territory)}), you at {Player.Position.X:F2}, {Player.Position.Y:F2}, {Player.Position.Z:F2}");
+            foreach (var o in Svc.Objects.Where(o => o.ObjectKind == ObjectKind.EventNpc && Player.DistanceTo(o.Position) < 40)
+                         .OrderBy(o => Player.DistanceTo(o.Position)))
+                sb.AppendLine($"NPC {o.Name.TextValue} [{o.BaseId}] at {o.Position.X:F2}, {o.Position.Y:F2}, {o.Position.Z:F2} ({Player.DistanceTo(o.Position):F1}y)");
+            if (GenericHelpers.TryGetAddonMaster<SelectString>("SelectString", out var ss) && ss.IsAddonReady)
+            {
+                sb.AppendLine("SelectString:");
+                for (var i = 0; i < ss.Entries.Length; i++)
+                    sb.AppendLine($"  {i}: {ss.Entries[i].Text}");
+            }
+            if (GenericHelpers.TryGetAddonMaster<SelectIconString>("SelectIconString", out var si) && si.IsAddonReady)
+            {
+                sb.AppendLine("SelectIconString:");
+                for (var i = 0; i < si.Entries.Length; i++)
+                    sb.AppendLine($"  {i}: {si.Entries[i].Text}");
+            }
+            if (GenericHelpers.TryGetAddonMaster<SelectYesno>("SelectYesno", out var yn) && yn.IsAddonReady)
+                sb.AppendLine("SelectYesno is open (a confirm prompt)");
+            CaptureOpenAddons(sb);
+            return sb.ToString();
+        }
+
+        /// <summary>Every visible game window that isn't HUD: its name, values and texts (the moon list isn't a SelectString).</summary>
+        private static unsafe void CaptureOpenAddons(StringBuilder sb)
+        {
+            string[] skip = ["NamePlate", "ChatLog", "ChatLogPanel_0", "ChatLogPanel_1", "ChatLogPanel_2", "ChatLogPanel_3",
+                             "SelectString", "SelectIconString", "Talk", "ScreenFrameSystem", "ScreenInfoFront", "ScreenInfoBack"];
+            var units = &RaptureAtkUnitManager.Instance()->AtkUnitManager.AllLoadedUnitsList;
+            for (var i = 0; i < units->Count; i++)
+            {
+                var unit = units->Entries[i].Value;
+                if (unit == null || !unit->IsVisible)
+                    continue;
+                var name = unit->NameString;
+                if (string.IsNullOrEmpty(name) || name.StartsWith('_') || skip.Contains(name))
+                    continue;
+                sb.AppendLine($"Addon {name} ({unit->AtkValuesCount} values)");
+                for (var v = 0; v < unit->AtkValuesCount && v < 80; v++)
+                {
+                    var text = AtkValueText(unit->AtkValues[v]);
+                    if (!string.IsNullOrEmpty(text))
+                        sb.AppendLine($"  value[{v}] = {text}");
+                }
+                var texts = new List<string>();
+                CollectTexts(&unit->UldManager, texts, 0);
+                foreach (var tx in texts.Take(60))
+                    sb.AppendLine($"  text: {tx}");
+            }
+        }
+
+        private static unsafe void CollectTexts(AtkUldManager* uld, List<string> texts, int depth)
+        {
+            if (uld == null || depth > 4)
+                return;
+            for (var n = 0; n < uld->NodeListCount; n++)
+            {
+                var node = uld->NodeList[n];
+                if (node == null)
+                    continue;
+                if (node->Type == NodeType.Text)
+                {
+                    var text = ((AtkTextNode*)node)->NodeText.ToString();
+                    if (!string.IsNullOrWhiteSpace(text) && !texts.Contains(text))
+                        texts.Add(text);
+                }
+                else if ((int)node->Type >= 1000)
+                {
+                    var component = ((AtkComponentNode*)node)->Component;
+                    if (component != null)
+                        CollectTexts(&component->UldManager, texts, depth + 1);
+                }
+            }
+        }
+
+        private static string AtkValueText(AtkValue v)
+        {
+            try
+            {
+                var type = (int)v.Type & 0x1F;
+                if (type == (int)AtkValueType.String)
+                    return v.String.AsReadOnlySeStringSpan().ToString();
+                if (type == (int)AtkValueType.Int)
+                    return $"int {v.Int}";
+                if (type == (int)AtkValueType.UInt)
+                    return $"uint {v.UInt}";
+                if (type == (int)AtkValueType.Bool)
+                    return $"bool {v.Byte != 0}";
+                return "";
+            }
+            catch (Exception ex)
+            {
+                return $"<error: {ex.Message}>";
+            }
+        }
+
         public static void Draw()
         {
             using var scroll = ImRaii.Child("##moonChoice", new Vector2(0, 0), false, ImGuiWindowFlags.HorizontalScrollbar);
             if (!scroll.Success)
                 return;
+
+            DrawTravelCapture();
 
             var selected = C.SelectedMode;
             var mode = _mode ?? (MoonChoice.Modes.Contains(selected) ? selected : ModeSelect.DailiesMode);
@@ -72,6 +218,11 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
                 return;
             var best = r.Moons[0];
             ImGui.TextColored(TitleColor, $"Moon today: {MoonChoice.Summary(best, r.Target)}{(best.Here ? " (you're here)" : "")}");
+            if (!best.Here || MoonTravel.Busy)
+            {
+                ImGui.SameLine();
+                MoonTravel.DrawGoButton(best.Territory, best.Name, "moonchoice");
+            }
             ImGui.Spacing();
 
             var flags = ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit;

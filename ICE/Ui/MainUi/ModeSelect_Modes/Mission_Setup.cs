@@ -150,7 +150,7 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                         if (C.StopOnceHitCosmoCredits)
                             ImGui.BulletText($"Stop once cosmo credit hit [{C.CosmoCreditsCap:N0}]");
                         if (C.StopOnceHitLunarCredits)
-                            ImGui.BulletText($"Stop once planetary credit hit [{C.LunarCreditsCap:N0}]");
+                            ImGui.BulletText($"Stop once moon credit hit [{C.LunarCreditsCap:N0}]");
                         if (C.StopOnceRelicFinished)
                             ImGui.BulletText($"Stop once relic completed");
                         if (C.StopOnceStandardMissionsGolded)

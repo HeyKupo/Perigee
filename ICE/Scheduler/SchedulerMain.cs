@@ -14,6 +14,7 @@ namespace ICE.Scheduler
             IceLogging.Info($"Player starting job upon pressing the start: {Mission_Settings.SelectedJob}");
             GenericManager.StorePandoraStates();
             Task_Dailies.ResetRun();
+            MoonTravel.ResetRun();
             return true;
         }
         internal static bool DisablePlugin()
@@ -21,6 +22,7 @@ namespace ICE.Scheduler
             IceLogging.Debug("Stopping the plugin state", "[Schedular - Disable Plugin]");
             State = IceState.Idle;
             P.TaskManager.Abort();
+            MoonTravel.Cancel();
             GenericManager.RestorePandoraStates();
             if (P.Navmesh.Installed)
             {

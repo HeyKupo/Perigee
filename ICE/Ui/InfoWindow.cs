@@ -42,7 +42,7 @@ namespace ICE.Ui
             ImGui.Text("Hi! Welcome to Perigee, built on Ice's Cosmic Exploration (I.C.E.).");
             ImGui.Bullet();
             ImGui.TextWrapped("This plugin is meant to help you with your cosmic exploration needs, " +
-                              "from automating the gathering and crafting process, to the buying of shop items or spending those planetary credits away.");
+                              "from automating the gathering and crafting process, to the buying of shop items or spending those moon credits.");
 
             helpSelect_Required.Draw();
 

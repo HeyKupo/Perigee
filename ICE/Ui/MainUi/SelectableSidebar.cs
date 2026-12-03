@@ -187,44 +187,29 @@ namespace ICE.Ui.MainUi
                 && moon.HasCosmodrome;
         }
 
+        /// <summary>The current moon's picture at the top of the sidebar (nothing off the moons).</summary>
         private static void PluginIcon()
         {
-            string PluginIcon = "ICE.Resources.Icon.png";
+            var territory = (uint)Svc.ClientState.TerritoryType;
+            if (!CosmicMoonRegistry.TryGetMoon(territory, out var moon))
+                return;
 
-            // Image/Icon of the plugin
-            var pluginIcon = Svc.Texture.GetFromManifestResource(Assembly.GetExecutingAssembly(), PluginIcon).GetWrapOrEmpty();
+            var moonIcon = Svc.Texture.GetFromManifestResource(Assembly.GetExecutingAssembly(), moon.IconResource).GetWrapOrEmpty();
+            if (moonIcon == null || moonIcon.Width == 0)
+                return;
 
-            if (pluginIcon != null)
-            {
-                // Getting the image size via the texture wrap (using the * after to manipulate the size cause, she big)
-                Vector2 imageSize = new Vector2(pluginIcon.Width, pluginIcon.Height) * 0.35f;
+            // Half the sidebar wide, centred.
+            float sidebarWidth = ImGui.GetContentRegionAvail().X;
+            float width = sidebarWidth * 0.5f;
+            Vector2 imageSize = new Vector2(width, width * moonIcon.Height / moonIcon.Width);
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (sidebarWidth - imageSize.X) / 2.0f);
+            ImGui.Image(moonIcon.Handle, imageSize);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(CosmicMoonRegistry.GetDisplayName(territory));
 
-                // Calculate the offset/centering here
-                float sidebarWidth = ImGui.GetContentRegionAvail().X;
-                float offsetX = (sidebarWidth - imageSize.X) / 2.0f;
-
-                // Center and drawing the image now
-                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + offsetX);
-                ImGui.Image(pluginIcon.Handle, imageSize);
-                if (ImGui.IsItemHovered())
-                {
-                    if (Window_ExternalDetails.jokeId == -1)
-                    {
-                        var random = new Random();
-                        Window_ExternalDetails.jokeId = random.Next(0, Window_ExternalDetails.JokeList.Count);
-                    }
-                    ImGui.SetTooltip(Window_ExternalDetails.JokeList[Window_ExternalDetails.jokeId]);
-                }
-                else
-                {
-                    Window_ExternalDetails.jokeId = -1;
-                }
-
-                // Add spacing after image
-                ImGui.Dummy(new Vector2(0, 10));
-                ImGui.Separator();
-                ImGui.Dummy(new Vector2(0, 10));
-            }
+            ImGui.Dummy(new Vector2(0, 10));
+            ImGui.Separator();
+            ImGui.Dummy(new Vector2(0, 10));
         }
         public static void AutoSelectMoonUpdate(bool autoSelectMoon)
         {

@@ -25,6 +25,7 @@ public static partial class SettingsUi
         Overlay_CogsIcon,
         Overlay_ShowSeconds,
         Overlay_ExpBars,
+        Overlay_InfoPanel,
         Overlay_Scores,
         Overlay_AutoResize,
         Overlay_HighlightWeather,

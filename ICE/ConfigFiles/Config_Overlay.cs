@@ -4,7 +4,7 @@ namespace ICE.ConfigFiles;
 
 public partial class Config
 {
-    public bool ShowOverlay { get; set; } = false;
+    public bool ShowOverlay { get; set; } = true;
     public bool ShowSeconds { get; set; } = false;
     public bool ShowCurrentScore { get; set; } = true;
     public bool ShowTotalScore { get; set; } = true;

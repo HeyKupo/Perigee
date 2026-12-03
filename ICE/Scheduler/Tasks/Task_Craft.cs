@@ -12,6 +12,8 @@ namespace ICE.Scheduler.Tasks
     {
         public static void Enqueue()
         {
+            // Artisan can't craft mounted (e.g. a run started right after a moon trip or ride was stopped).
+            P.TaskManager.Enqueue(() => DismountFirst(), "Dismounting before crafting");
             if (P.Artisan.IsBusy())
             {
                 P.TaskManager.Enqueue(() => WaitingForArtisan(), "Waiting for artisan to finish crafting");
@@ -22,6 +24,18 @@ namespace ICE.Scheduler.Tasks
                 P.TaskManager.Enqueue(() => Task_CheckScore.Enqueue(), "Checking Score");
                 P.TaskManager.Enqueue(() => CheckMaterials(), "Checking materials", Utils.TaskConfig);
             }
+        }
+
+        private static bool? DismountFirst()
+        {
+            if (!ECommons.GameHelpers.Player.Mounted)
+                return true;
+            if (EzThrottler.Throttle("Craft: dismount", 1000))
+            {
+                IceLogging.Info("Mounted at the start of crafting: dismounting first", "Task_Craft");
+                Utils.Dismount();
+            }
+            return false;
         }
 
         private static bool? WaitingForArtisan()

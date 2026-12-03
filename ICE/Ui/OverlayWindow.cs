@@ -5,7 +5,9 @@ using FFXIVClientStructs.FFXIV.Client.System.Framework;
 using ICE.Ui.MainUi;
 using ICE.Ui.MainUi.Settings;
 using ICE.Ui.MainUi.Settings.Settings_Misc;
+using ICE.ConfigFiles;
 using ICE.Utilities.Cosmic_Helper;
+using ICE.Utilities.Dailies;
 using ICE.Utilities.ImGuiTools;
 using System.Collections.Generic;
 using System.Linq;
@@ -627,7 +629,8 @@ namespace ICE.Ui
                 }
             }
 
-            if (C.ShowMasteryScore)
+            // Mastery only builds on Auxesia, so the bar is hidden on the other moons.
+            if (C.ShowMasteryScore && Player.Territory.RowId == CosmicMoonRegistry.Auxesia.TerritoryId)
             {
                 var job = (uint)Player.Job;
                 if (ScoreInfo.TryGetValue(job, out var classInfo))
@@ -643,8 +646,131 @@ namespace ICE.Ui
                 }
             }
         }
+        private static MoonChoice.Result? _moons;
+        private static ModeSelect _moonsMode;
+        private static DateTime _moonsAt;
+        private static string _moonsPriority = "";
+        private const double MoonTodaySeconds = 5;
+
+        /// <summary>The current class's relic is at the last stage with all its research done.</summary>
+        private static bool CurrentRelicMaxed()
+        {
+            if (!CosmicHelper.Cosmic_ClassInfo().TryGetValue((uint)Player.Job, out var job))
+                return false;
+            var lastStage = CosmicMoonRegistry.All.Max(m => m.MaxRelicStage);
+            return job.Stage_Current >= lastStage && job.CurrentExp.Values.All(e => e.Current >= e.Needed);
+        }
+
+        /// <summary>
+        /// "Moon today" for the selected mode, refreshed every few seconds while idle (the planner isn't shared with a run),
+        /// and right away when the mode or the moon priority changes.
+        /// </summary>
+        private static void DrawMoonToday()
+        {
+            var mode = C.SelectedMode;
+            if (!MoonChoice.Modes.Contains(mode))
+            {
+                ImGui.TextDisabled("Moon today: no goal for this mode");
+                return;
+            }
+            var priority = MoonChoice.Format(MoonChoice.Current());
+            if (SchedulerMain.State == IceState.Idle
+                && (_moons == null || _moonsMode != mode || _moonsPriority != priority
+                    || (DateTime.Now - _moonsAt).TotalSeconds >= MoonTodaySeconds))
+            {
+                _moonsAt = DateTime.Now;
+                try
+                {
+                    var built = MoonChoice.Build(mode);
+                    if (built != null)
+                    {
+                        _moons = built;
+                        _moonsMode = mode;
+                        _moonsPriority = priority;
+                    }
+                }
+                catch (Exception e)
+                {
+                    if (EzThrottler.Throttle("Overlay moon today", 60_000))
+                        IceLogging.Error($"Moon today: {e.Message}");
+                }
+            }
+            if (_moons is not { Moons.Count: > 0 } r || _moonsMode != mode)
+            {
+                ImGui.TextDisabled("Moon today: waiting for research data");
+                return;
+            }
+            var best = r.Moons[0];
+            ImGui.Text($"Moon today ({MoonChoice.ModeName(mode)}): {best.Name}{(best.Here ? " (here)" : "")}");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip($"{MoonChoice.Summary(best, r.Target)}\nFull comparison: debug window, Ui → Moon choice");
+            if (!best.Here || MoonTravel.Busy)
+            {
+                ImGui.SameLine();
+                MoonTravel.DrawGoButton(best.Territory, best.Name, "overlay");
+            }
+        }
+
+        private static List<MoonNotices.Notice>? _notices;
+        private static DateTime _noticesAt;
+
+        /// <summary>What's up on this moon (boards only), refreshed every 3s. Hover a line for its missions.</summary>
+        private static void DrawNotices()
+        {
+            if ((DateTime.Now - _noticesAt).TotalSeconds >= 3)
+            {
+                _noticesAt = DateTime.Now;
+                try
+                {
+                    _notices = MoonNotices.Read();
+                }
+                catch (Exception e)
+                {
+                    _notices = null;
+                    if (EzThrottler.Throttle("Overlay notices", 60_000))
+                        IceLogging.Error($"Info panel: {e.Message}");
+                }
+            }
+            if (_notices == null)
+                return;
+            if (_notices.Count == 0)
+            {
+                ImGui.TextDisabled("Nothing ungolded, critical or provisional up here");
+                return;
+            }
+            foreach (var n in _notices)
+            {
+                ImGui.Text(n.Missions.Count == 1 ? $"{n.Label}: {n.Missions[0]}" : $"{n.Label}: {n.Missions.Count}");
+                if (n.Missions.Count > 1 && ImGui.IsItemHovered())
+                    ImGui.SetTooltip(string.Join("\n", n.Missions));
+            }
+        }
+
         private void ClassRelicDetails()
         {
+            // On a battle class (or any job without a cosmic relic) the relic XP section means nothing, while the info
+            // panel says which class to switch to: treat it like a maxed relic.
+            var maxed = CurrentRelicMaxed() || !PlayerHelper.UsingSupportedJob();
+            var showPanel = C.Overlay_InfoPanel == OverlayInfoPanel.Always
+                            || (C.Overlay_InfoPanel == OverlayInfoPanel.WhenRelicMaxed && maxed);
+            if (showPanel)
+            {
+                var flags = C.Overlay_InfoExpanded ? ImGuiTreeNodeFlags.DefaultOpen : ImGuiTreeNodeFlags.None;
+                var open = ImGui.CollapsingHeader("Information##overlayInfo", flags);
+                if (open != C.Overlay_InfoExpanded)
+                {
+                    C.Overlay_InfoExpanded = open;
+                    C.Save();
+                }
+                if (open)
+                {
+                    DrawMoonToday();
+                    DrawNotices();
+                }
+            }
+            if (maxed && C.Overlay_InfoPanel == OverlayInfoPanel.WhenRelicMaxed)
+                return; // instead of the relic XP section
+
             if (!C.ShowExpBars) return;
 
             if (C.ShowExpBars_HideWhenMaxed)

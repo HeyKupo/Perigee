@@ -155,7 +155,8 @@ public sealed partial class ICE : IDalamudPlugin
         }
         else if (!Player.Available)
         {
-            if (SchedulerMain.State != IceState.Idle)
+            // Moon travel passes through a loading screen with no player: don't stop a run that's travelling.
+            if (SchedulerMain.State != IceState.Idle && !MoonTravel.Busy)
                 PlayerHandlers.DisablePlugin();
             if (PlayerHandlers.PlayerFirstCosmicZone)
                 PlayerHandlers.PlayerFirstCosmicZone = false;
@@ -169,7 +170,7 @@ public sealed partial class ICE : IDalamudPlugin
         }
         else
         {
-            if (SchedulerMain.State != IceState.Idle)
+            if (SchedulerMain.State != IceState.Idle && !MoonTravel.Busy)
                 SchedulerMain.DisablePlugin();
         }
 
@@ -206,6 +207,7 @@ public sealed partial class ICE : IDalamudPlugin
         GenericHelpers.Safe(TextAdvancedManager.UnlockTA);
         GenericHelpers.Safe(YesAlreadyManager.Unlock);
         GenericHelpers.Safe(PictoService.Dispose);
+        GenericHelpers.Safe(CallbackLogger.Dispose);
         ECommonsMain.Dispose();
         PictoService.Dispose();
     }

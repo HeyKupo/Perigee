@@ -5,7 +5,7 @@ namespace ICE.ConfigFiles;
 
 public partial class Config
 {
-    public ModeSelect SelectedMode { get; set; } = ModeSelect.Standard;
+    public ModeSelect SelectedMode { get; set; } = ModeSelect.DailiesMode;
     public bool OnlyGrabMission_Debug { get; set; } = false;
     public int TargetLevel { get; set; } = 100;
     public bool StopWhenLevel { get; set; } = false;

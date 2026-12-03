@@ -47,7 +47,7 @@ internal static unsafe class PlayerHandlers
             UseSprint();
         }
 
-        if ((!PlayerHelper.IsInCosmicZone()) && SchedulerMain.State != IceState.Idle)
+        if ((!PlayerHelper.IsInCosmicZone()) && SchedulerMain.State != IceState.Idle && !MoonTravel.Busy)
         {
             DisablePlugin();
         }

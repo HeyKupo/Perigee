@@ -139,6 +139,11 @@ namespace ICE.Scheduler.Tasks
                     return false;
                 }
             }
+            else if (MoonTravel.TryEnqueueAtStart(currentMode))
+            {
+                // Once per run: Moon today is another moon, so go there first; the state is checked again on arrival.
+                return true;
+            }
             else if (currentMode == ModeSelect.AgendaMode)
             {
                 if (C.StopOnceHitLunarCredits)
@@ -150,7 +155,7 @@ namespace ICE.Scheduler.Tasks
                     PlayerHelper.GetItemCount(itemId, out var credits);
                     if (credits >= C.LunarCreditsCap)
                     {
-                        string message = $"You've either hit the Lunar Credit threshold, or gone above it.\n" +
+                        string message = $"You've either hit the moon credit threshold, or gone above it.\n" +
                                          $"Stopping Perigee.";
                         Notification(message);
                         SchedulerMain.State = IceState.Idle;
@@ -239,7 +244,7 @@ namespace ICE.Scheduler.Tasks
                     PlayerHelper.GetItemCount(itemId, out var credits);
                     if (credits >= C.LunarCreditsCap)
                     {
-                        string message = $"You've either hit the Lunar Credit threshold, or gone above it. Stopping";
+                        string message = $"You've either hit the moon credit threshold, or gone above it. Stopping";
                         Notification(message);
 
                         SchedulerMain.State = IceState.Idle;

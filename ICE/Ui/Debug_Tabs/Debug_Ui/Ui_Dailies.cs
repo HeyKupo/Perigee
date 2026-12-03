@@ -127,7 +127,7 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
                 : "Nothing on this moon fits the perks right now.");
             ImGui.BulletText(p.LevelingNote);
             ImGui.Text($"Class order: {string.Join(" > ", p.Order.Select(c => c.Abbrev))}");
-            ImGui.Text($"Done today (skipped): {DoneTodayText()}");
+            DrawDoneTable();
 
             ImGui.Spacing();
             DrawClassTable(p);
@@ -345,6 +345,8 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
                 sb.AppendLine($"leveling: {p.LevelingNote}");
                 sb.AppendLine($"class order: {string.Join(" > ", p.Order.Select(c => c.Abbrev))}");
                 sb.AppendLine($"done today: {DoneTodayText()}");
+                foreach (var e in DailiesDoneTracker.LogToday((ulong)Player.CID))
+                    sb.AppendLine($"  {e.EndedUtc.ToLocalTime():HH:mm} | {MissionLabel(e.Id)} | {JobName(e.Job)} | {CosmicMoonRegistry.GetDisplayName(e.Territory)} | {ResultText(e.Result)} | {(e.Pick.Length > 0 ? e.Pick : "not picked by Dailies")}");
                 foreach (var (title, rows) in MissionsUp(p))
                 {
                     sb.AppendLine($"{title.ToLowerInvariant()} up: {(rows.Count == 0 ? "none" : "")}");
@@ -457,6 +459,65 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
                 parts.Add("DoL on max bonus");
             return string.Join("; ", parts);
         }
+
+        /// <summary>Done today (skipped by the planner): one row per mission, with what Dailies picked it for.</summary>
+        private static void DrawDoneTable()
+        {
+            var cid = (ulong)Player.CID;
+            var log = DailiesDoneTracker.LogToday(cid);
+            var done = DailiesDoneTracker.DoneToday(cid);
+            var older = done.Where(id => log.All(e => e.Id != id)).ToList();
+            var active = DailiesDoneTracker.ActiveMission;
+            var count = done.Count + (active != 0 && !done.Contains(active) ? 1 : 0);
+            if (!ImGui.CollapsingHeader($"Done today (skipped): {count}###dailiesDone", ImGuiTreeNodeFlags.DefaultOpen))
+                return;
+            if (count == 0)
+            {
+                ImGui.TextDisabled("Nothing yet since the daily reset.");
+                return;
+            }
+
+            var flags = ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Resizable;
+            if (!ImGui.BeginTable("DailiesDone", 7, flags))
+                return;
+            ImGui.TableSetupColumn("Ended");
+            ImGui.TableSetupColumn("Mission");
+            ImGui.TableSetupColumn("Class");
+            ImGui.TableSetupColumn("Moon");
+            ImGui.TableSetupColumn("Result");
+            ImGui.TableSetupColumn("By");
+            ImGui.TableSetupColumn("Why", ImGuiTableColumnFlags.WidthStretch);
+            ImGui.TableHeadersRow();
+
+            void Row(string ended, uint id, string job, string moon, string result, string by, string why)
+            {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn(); ImGui.TextUnformatted(ended);
+                ImGui.TableNextColumn(); ImGui.TextUnformatted(MissionLabel(id));
+                ImGui.TableNextColumn(); ImGui.TextUnformatted(job);
+                ImGui.TableNextColumn(); ImGui.TextUnformatted(moon);
+                ImGui.TableNextColumn(); ImGui.TextUnformatted(result);
+                ImGui.TableNextColumn(); ImGui.TextUnformatted(by);
+                ImGui.TableNextColumn(); ImGui.TextWrapped(why);
+            }
+
+            foreach (var e in log)
+                Row(e.EndedUtc.ToLocalTime().ToString("HH:mm"), e.Id, JobName(e.Job), CosmicMoonRegistry.GetDisplayName(e.Territory),
+                    ResultText(e.Result), e.Pick.Length > 0 ? "Dailies" : "hand / other mode", e.Pick.Length > 0 ? e.Pick : "-");
+            foreach (var id in older)
+                Row("-", id, "-", "-", "-", "-", "ended before details were kept");
+            if (active != 0 && !done.Contains(active))
+                Row("running", active, ((Job)Player.Job).ToString(), CosmicMoonRegistry.GetDisplayName(Player.Territory.RowId), "-", "-", "in progress");
+            ImGui.EndTable();
+        }
+
+        private static string JobName(uint job) => job == 0 ? "-" : ((Job)job).ToString();
+
+        private static string ResultText(string rank) => rank switch
+        {
+            "" or "None" => "no rank",
+            _ => rank,
+        };
 
         private static string DoneTodayText()
         {

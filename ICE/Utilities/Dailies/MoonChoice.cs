@@ -96,8 +96,9 @@ public static class MoonChoice
                 return new(mode, $"relic research for {string.Join(", ", jobs.OrderBy(j => j).Select(j => ((Job)j).ToString()))}",
                     new(new() { DailiesPerk.Relic, DailiesPerk.Leveling }, DailiesHardMissions.Everything(), jobs), false);
             case ModeSelect.LevelMode:
-                return new(mode, $"XP for {(Job)job} (lv {Player.GetLevel((Job)job)})",
-                    new(new() { DailiesPerk.Leveling }, new DailiesHardMissions(), one), false);
+                // Relic after Leveling: between moons with about equal XP, go where the research is.
+                return new(mode, $"XP for {(Job)job} (lv {Player.GetLevel((Job)job)}), then research",
+                    new(new() { DailiesPerk.Leveling, DailiesPerk.Relic }, new DailiesHardMissions(), one), false);
             default:
                 return null;
         }
@@ -137,8 +138,9 @@ public static class MoonChoice
     /// Per class: the average of its best missions on the moon for the perk (boards show only some missions, so depth
     /// beats one great mission) — two for Dailies, three for a grind mode. Per moon: Dailies adds its best three classes
     /// (a day's dailies); a grind mode takes its best class. Gold counts the ungolded missions it could pick instead.
-    /// Moons are compared on the top perk in tiers, then the moon priority (so it decides between moons about equally
-    /// good for the goal, never against it), then any other perks in order.
+    /// Moons are compared on the top perk in tiers, then the other perks in tiers, then the moon priority: a preference
+    /// that only decides between moons the perks can't separate (e.g. a leveling class with about equal XP on two moons
+    /// goes where the research is, whatever the priority), then the top perk exactly.
     /// </summary>
     private static List<MoonScore> Evaluate(Target target, IReadOnlySet<uint> excluded, bool dronebitsCapped, int? chainHere)
     {
@@ -178,13 +180,13 @@ public static class MoonChoice
                 perks.Count > 0 ? perks[0] : null, scores, topParts, note));
         }
 
-        // Order: top perk in tiers, then moon priority, then the other perks in tiers, then the top perk exactly.
+        // Order: top perk in tiers, then the other perks in tiers, then moon priority, then the top perk exactly.
         var keys = new List<(Func<MoonScore, double> Key, double? Fraction)>();
         if (perks.Count > 0)
             keys.Add((m => m.Scores[perks[0]], TierFraction(perks[0])));
-        keys.Add((m => -m.Priority, null));
         foreach (var perk in perks.Skip(1))
             keys.Add((m => m.Scores[perk], TierFraction(perk)));
+        keys.Add((m => -m.Priority, null));
         if (perks.Count > 0)
             keys.Add((m => m.Scores[perks[0]], null));
         return SortByTiers(moons, keys, 0);

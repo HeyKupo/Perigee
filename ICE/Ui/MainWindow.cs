@@ -30,8 +30,6 @@ namespace ICE.Ui
                 MinimumSize = new Vector2(500, 500),
                 MaximumSize = new Vector2(4000, 4000),
             };
-            TitleBarButtons.Add(new() { ShowTooltip = () => ImGui.SetTooltip("♥ Ko-fi (Buy me an ice coffee)"), Icon = FontAwesomeIcon.Heart, IconOffset = new(1, 1), Click = _ => GenericHelpers.ShellStart("https://ko-fi.com/ice643269") });
-
             P.windowSystem.AddWindow(this);
 
             AllowPinning = true;
@@ -112,6 +110,12 @@ namespace ICE.Ui
             ImGui.Text("Select Mode");
             ImGui.Separator();
 
+            if (ImGui.RadioButton("Dailies", dailiesMode))
+            {
+                C.SelectedMode = ModeSelect.DailiesMode;
+                C.Save();
+            }
+            ImGuiEx.HelpMarker(HelpInfoText(ModeSelect.DailiesMode));
             if (ImGui.RadioButton("Standard", standard))
             {
                 C.SelectedMode = ModeSelect.Standard;
@@ -143,12 +147,16 @@ namespace ICE.Ui
                 C.Save();
             }
             ImGuiEx.HelpMarker(HelpInfoText(ModeSelect.AgendaMode));
-            if (ImGui.RadioButton("Dailies", dailiesMode))
+            ImGui.Separator();
+            Dailies_Settings.DrawMoonPriority();
+            var travelAtStart = C.MoonTravel_AtStart;
+            if (ImGui.Checkbox("Go to Moon today when starting", ref travelAtStart))
             {
-                C.SelectedMode = ModeSelect.DailiesMode;
+                C.MoonTravel_AtStart = travelAtStart;
                 C.Save();
             }
-            ImGuiEx.HelpMarker(HelpInfoText(ModeSelect.DailiesMode));
+            ImGuiEx.HelpMarker("On Start, if Moon today (shown on the overlay) is another moon, Perigee travels there first via Cruisingway, then starts the mode.\n" +
+                               "Standard and Agenda have no Moon today, so they start where you are.");
             if (C.SelectedMode == ModeSelect.DailiesMode)
             {
                 ImGui.Separator();

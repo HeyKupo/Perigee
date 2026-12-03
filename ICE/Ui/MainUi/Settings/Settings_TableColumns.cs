@@ -7,7 +7,7 @@ namespace ICE.Ui.MainUi.Settings;
 public static class Settings_TableColumns
 {
     private static string[] missionSortOptions = 
-        ["Id", "Name", "Cosmo Credits", "Lunar Credits", 
+        ["Id", "Name", "Cosmo Credits", "Moon Credits", 
         "Exp I", "Exp II", "Exp III", "Exp IV", "Exp V", 
         "Map Location", "Class Score", "Class Exp"];
 
