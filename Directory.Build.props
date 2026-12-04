@@ -1,0 +1,8 @@
+<Project>
+	<!-- NotificationMasterAPI is built here from source (submodule). Without this it writes a .pdb and the
+	     full local path to it into its DLL, and both end up in the release package. -->
+	<PropertyGroup Condition="'$(MSBuildProjectName)' == 'NotificationMasterAPI'">
+		<DebugType>none</DebugType>
+		<DebugSymbols>false</DebugSymbols>
+	</PropertyGroup>
+</Project>
