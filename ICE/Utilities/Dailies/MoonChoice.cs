@@ -1,4 +1,5 @@
 ﻿using ECommons.GameHelpers;
+using ICE.Utilities.Conditions;
 using ICE.Utilities.Cosmic_Helper;
 using System.Collections.Generic;
 
@@ -88,11 +89,20 @@ public static class MoonChoice
                 var perks = DailiesPerks.Current();
                 return new(mode, $"this character's perks ({(perks.Count == 0 ? "none" : string.Join(" > ", perks))})", null, true);
             case ModeSelect.MissionGoldMode:
+                if (GoldPool.Active)
+                {
+                    var crystals = GoldPool.Crystals();
+                    var names = crystals.Count == 0 ? "none" : string.Join(", ", crystals.OrderBy(j => j).Select(j => ((Job)j).ToString()));
+                    return new(mode, $"ungolded missions: gatherers', crafters' with a soul crystal ({names}), untried ones for the other crafters",
+                        new(new() { DailiesPerk.Gold, DailiesPerk.Leveling }, DailiesHardMissions.Everything(), GoldPool.AllClasses.ToHashSet()), false);
+                }
                 // Leveling after Gold only so a class below 100 takes part (its D–B missions); it breaks ties by XP.
                 return new(mode, $"ungolded missions for {(Job)job}, provisional / EX / EX+ included",
                     new(new() { DailiesPerk.Gold, DailiesPerk.Leveling }, DailiesHardMissions.Everything(), one), false);
             case ModeSelect.RelicMode:
-                var jobs = C.FarmAllRelics ? C.RelicJobs.Where(kv => kv.Value).Select(kv => kv.Key).ToHashSet() : one;
+                // The class Relic Grind would pick (RelicClass); ICE's "farm all relics" config is no longer used upstream.
+                var relicJob = RelicClass.Peek();
+                var jobs = relicJob != 0 ? new HashSet<uint> { relicJob } : one;
                 return new(mode, $"relic research for {string.Join(", ", jobs.OrderBy(j => j).Select(j => ((Job)j).ToString()))}",
                     new(new() { DailiesPerk.Relic, DailiesPerk.Leveling }, DailiesHardMissions.Everything(), jobs), false);
             case ModeSelect.LevelMode:
@@ -117,7 +127,10 @@ public static class MoonChoice
         DailiesPerk? Top,                      // the goal's top perk (decides first)
         Dictionary<DailiesPerk, double> Scores, // per perk of the goal
         List<ClassPart> Parts,                 // the classes behind the top perk's score, best first
-        string Note);
+        string Note,
+        MoonWant Wants = MoonWant.None,        // this character's wants for the moon (MoonWants, effective)
+        string? Excluded = null,               // why the moon is left out ("only when necessary", nothing needed)
+        string? Allowed = null);               // why an "only when necessary" moon still counts
 
     public record Result(Target Target, List<MoonScore> Moons);
 
@@ -131,7 +144,15 @@ public static class MoonChoice
         RememberChain(Player.Territory.RowId, chainHere);
         // Done today only matters for Dailies (a repeat doesn't count toward "three types").
         var excluded = mode == ModeSelect.DailiesMode ? Task_Dailies.Excluded() : UnsupportedMissions.Ids.ToHashSet();
-        return new Result(target, Evaluate(target, excluded, Task_Dailies.DronebitsCapped(), chainHere));
+        _poolCrystals = mode == ModeSelect.MissionGoldMode && GoldPool.Active ? GoldPool.Crystals() : null;
+        try
+        {
+            return new Result(target, Evaluate(target, excluded, Task_Dailies.DronebitsCapped(), chainHere));
+        }
+        finally
+        {
+            _poolCrystals = null;
+        }
     }
 
     /// <summary>
@@ -150,14 +171,25 @@ public static class MoonChoice
         var moons = new List<MoonScore>();
         List<DailiesPerk> perks = new();
         var perClass = target.AllClasses ? 2 : 3;
+        var wants = MoonWants.Current();
+        // moon → class → research types it still needs that its missions there give ("only when necessary")
+        var neededTypes = new Dictionary<uint, Dictionary<uint, HashSet<int>>>();
 
         foreach (var moon in CosmicMoonRegistry.All)
         {
             var isHere = moon.TerritoryId == here;
             var remembered = isHere ? chainHere : RememberedChain(moon.TerritoryId);
             var chain = remembered ?? 0;
-            var plan = DailiesPlanner.Evaluate(chain, noBoards, excluded, null, dronebitsCapped, null, moon.TerritoryId, target.Objective);
+            // Gold Completion: every critical and provisional (all EX+, timed and weather ones) counts, weighted by how
+            // likely it comes up soon (GoldChance); the planner otherwise takes them only while seen up, which left a
+            // character with only EX+ missions to go scoring 0 on every moon.
+            var anyUp = target.Mode == ModeSelect.MissionGoldMode ? SpecialMissions : null;
+            var plan = DailiesPlanner.Evaluate(chain, noBoards, excluded, anyUp, dronebitsCapped, anyUp, moon.TerritoryId, target.Objective);
             perks = plan.Perks;
+            neededTypes[moon.TerritoryId] = plan.Classes.GroupBy(c => c.Job).ToDictionary(g => g.Key, g => g
+                .SelectMany(c => c.Pool.SelectMany(e => CosmicHelper.SheetMissionDict.TryGetValue(e.Id, out var pm)
+                    ? pm.RelicXpInfo.Keys : Enumerable.Empty<int>()).Where(t => c.NeedTypes.Contains(t)))
+                .ToHashSet());
 
             var scores = new Dictionary<DailiesPerk, double>();
             List<ClassPart> topParts = new();
@@ -176,31 +208,85 @@ public static class MoonChoice
                 ? (remembered == null ? "gold chain not seen here yet (assumed 0)" : $"gold chain {chain}") : "";
             if (perks.Contains(DailiesPerk.Tokens))
                 note += (note.Length > 0 ? "; " : "") + "tokens only come from provisionals, which can't be seen from here";
+            var want = MoonWants.For(wants, moon.TerritoryId);
+            if ((want & ~MoonWant.OnlyWhenNecessary) != 0)
+                note += (note.Length > 0 ? "; " : "") + "wants " + MoonWants.Text(want);
             moons.Add(new MoonScore(moon.TerritoryId, moon.DisplayName, isHere, priority.IndexOf(moon.TerritoryId),
-                perks.Count > 0 ? perks[0] : null, scores, topParts, note));
+                perks.Count > 0 ? perks[0] : null, scores, topParts, note, want));
         }
 
-        // Order: top perk in tiers, then the other perks in tiers, then moon priority, then the top perk exactly.
+        // "Only when necessary": left out unless the goal needs something this moon can give today — ungolded missions
+        // when gold is in the goal, or research a class needs that no other moon's missions give (e.g. VII on Auxesia).
+        var goldInGoal = perks.Contains(DailiesPerk.Gold);
+        var relicInGoal = perks.Contains(DailiesPerk.Relic);
+        for (var i = 0; i < moons.Count; i++)
+        {
+            var m = moons[i];
+            if (!m.Wants.HasFlag(MoonWant.OnlyWhenNecessary))
+                continue;
+            var why = new List<string>();
+            if (goldInGoal && m.Scores.TryGetValue(DailiesPerk.Gold, out var ungolded) && ungolded > 0)
+                why.Add($"{ungolded:0} ungolded");
+            if (relicInGoal && neededTypes.TryGetValue(m.Territory, out var mine))
+            {
+                var only = new List<string>();
+                foreach (var (job, types) in mine)
+                    foreach (var t in types.OrderBy(t => t))
+                        if (!neededTypes.Any(kv => kv.Key != m.Territory && kv.Value.TryGetValue(job, out var other) && other.Contains(t)))
+                            only.Add($"{(Job)job} {Roman(t)}");
+                if (only.Count > 0)
+                    why.Add("only moon with " + string.Join(", ", only));
+            }
+            moons[i] = why.Count > 0
+                ? m with { Allowed = string.Join("; ", why), Note = Join(m.Note, "excluded, but needed: " + string.Join("; ", why)) }
+                : m with { Excluded = "excluded, nothing needed here", Note = Join(m.Note, "excluded (nothing needed here)") };
+        }
+        var included = moons.Where(m => m.Excluded == null).ToList();
+        var left = moons.Where(m => m.Excluded != null).ToList();
+        if (included.Count == 0)
+        {
+            // Every moon is "only when necessary" and none is needed: don't strand the character, ignore the setting.
+            included = moons.Select(m => m with { Excluded = null, Note = Join(m.Note, "every moon is excluded and none is needed: Exclude ignored") }).ToList();
+            left.Clear();
+        }
+
+        // Order: top perk in tiers, then the other perks in tiers, then the wants, then moon priority, then the top
+        // perk exactly. A Credit / Tokens / Dronebits perk with that want ticked on some moon is decided by the wants
+        // (the moons with it ticked win that step); otherwise by the amount, as before.
         var keys = new List<(Func<MoonScore, double> Key, double? Fraction)>();
-        if (perks.Count > 0)
-            keys.Add((m => m.Scores[perks[0]], TierFraction(perks[0])));
-        foreach (var perk in perks.Skip(1))
-            keys.Add((m => m.Scores[perk], TierFraction(perk)));
+        foreach (var perk in perks)
+        {
+            var w = MoonWants.ForPerk(perk);
+            if (w != MoonWant.None && included.Any(m => m.Wants.HasFlag(w)))
+                keys.Add((m => m.Wants.HasFlag(w) ? 1 : 0, null));
+            else
+                keys.Add((m => m.Scores[perk], TierFraction(perk)));
+        }
+        if (included.Any(m => (m.Wants & ~MoonWant.OnlyWhenNecessary) != 0))
+            keys.Add((m => (m.Wants & ~MoonWant.OnlyWhenNecessary) != 0 ? 1 : 0, null));
         keys.Add((m => -m.Priority, null));
         if (perks.Count > 0)
             keys.Add((m => m.Scores[perks[0]], null));
-        return SortByTiers(moons, keys, 0);
+        var sorted = SortByTiers(included, keys, 0);
+        sorted.AddRange(SortByTiers(left, keys, 0));
+        return sorted;
     }
+
+    private static string Join(string a, string b) => a.Length == 0 ? b : $"{a}; {b}";
+
+    private static string Roman(int t) => t switch { 1 => "I", 2 => "II", 3 => "III", 4 => "IV", 5 => "V", 6 => "VI", 7 => "VII", _ => t.ToString() };
 
     /// <summary>One line per moon: "Sinus — Leveling: 25 + 20 + 10 (LTW, CUL, MIN)", "Phaenna — Gold: 7 ungolded".</summary>
     public static string Summary(MoonScore m, Target target)
     {
+        if (m.Excluded != null)
+            return $"{m.Name} ({m.Excluded})";
         if (m.Top is not { } top)
             return $"{m.Name} (no perks enabled: moon priority only)";
         if (m.Parts.Count == 0)
             return $"{m.Name} — {top}: nothing here";
         if (top == DailiesPerk.Gold)
-            return $"{m.Name} — {m.Scores[DailiesPerk.Gold]:0} ungolded mission(s) it could pick ({string.Join(", ", m.Parts.Select(p => p.Class.Abbrev))})";
+            return $"{m.Name} — {m.Scores[DailiesPerk.Gold]:0.#} ungolded, counted by how likely they come up soon ({string.Join(", ", m.Parts.Select(p => p.Class.Abbrev))})";
         var what = top switch { DailiesPerk.Leveling => "XP weight", DailiesPerk.Relic => "research value", _ => top.ToString() };
         return target.AllClasses
             ? $"{m.Name} — {top}: {string.Join(" + ", m.Parts.Select(p => p.Score.ToString("0")))} ({string.Join(", ", m.Parts.Select(p => p.Class.Abbrev))})"
@@ -211,7 +297,7 @@ public static class MoonChoice
     {
         var measured = c.Pool.Select(e => (e.Id, Measure: Measure(perk, plan, e))).OrderByDescending(x => x.Measure).ToList();
         if (perk == DailiesPerk.Gold)
-            return new ClassPart(c, measured.Count(x => x.Measure > 0), measured.Where(x => x.Measure > 0).Take(perClass).ToList());
+            return new ClassPart(c, measured.Sum(x => x.Measure), measured.Where(x => x.Measure > 0).Take(perClass).ToList());
         var top = measured.Take(perClass).ToList();
         return new ClassPart(c, top.Count == 0 ? 0 : top.Average(x => x.Measure), top);
     }
@@ -227,15 +313,78 @@ public static class MoonChoice
             DailiesPerk.Credit => plan.CosmoCapped ? 0 : m.CosmoCredit,
             DailiesPerk.Tokens => m.TokenItemId != 0 ? m.TokenItemAmount : 0,
             DailiesPerk.Dronebits => plan.DronebitsCapped ? 0 : m.DronebitReward,
-            DailiesPerk.Gold => CosmicHandler.MissionStatus(e.Id) == CosmicHelper.Status.Gold ? 0 : 1,
+            DailiesPerk.Gold => CosmicHandler.MissionStatus(e.Id) == CosmicHelper.Status.Gold ? 0 : GoldChance(e.Id, m),
             _ => 0,
         };
     }
 
-    /// <summary>Moon scores are totals, so the tiers are proportional only (no "within 3" rule): 1 ungolded mission
-    /// against 4 is a real difference.</summary>
-    private static double TierFraction(DailiesPerk perk)
-        => perk == DailiesPerk.Leveling ? DailiesPlanner.XpTierFraction : DailiesPlanner.TierFraction;
+    /// <summary>
+    /// How much an ungolded mission counts toward a moon's gold score: by how likely it can come up soon, not just
+    /// whether it's left. Regular missions 1 (by luck of the board). Timed missions 1 while their Eorzea-hour window is
+    /// open or opens within the next ~30 minutes (10 Eorzea hours), else 0.5. Weather missions by the forecast
+    /// (WeatherOutlook: 1 on now or within 30 min, 0.5 within 70, 0.25 later, 0.1 not forecast). Criticals by the Red
+    /// Alert forecast (RedAlerts: the chance it's up within 30 min; the base rate when nothing is known).
+    /// Sequential follow-ups 0.5: they appear after golding the
+    /// mission before them — 0 when that one is stopped. Missions stopped for this character (GoldRecord: out of
+    /// materials twice with the current gear) count 0.
+    /// </summary>
+    private static double GoldChance(uint id, CosmicHelper.CosmicInfo m)
+    {
+        var cid = (ulong)Player.CID;
+        if (GoldRecord.Stopped(cid, id))
+            return 0;
+        // Gold Completion's crafter pool: a crafter without a soul crystal only counts its untried missions.
+        if (_poolCrystals != null && m.Jobs.Count > 0 && GoldPool.IsCrafter(m.Jobs[0]) && !_poolCrystals.Contains(m.Jobs[0])
+            && (!GoldPool.Untried(cid, id) || GoldPool.ExPlusChain(id)))
+            return 0;
+        if (_poolCrystals != null && GoldPool.NeedsFishPreset(cid, id, m))
+            return 0;
+        if (m.IsCritical)
+            return RedAlerts.ChanceFor(m, TimeSpan.FromMinutes(30));
+        if (m.IsSequence)
+            return m.PreviousMissionId != 0 && GoldRecord.Stopped(cid, m.PreviousMissionId) ? 0 : 0.5;
+        if (m.IsTimed)
+        {
+            var now = EorzeaHourNow();
+            if (now == null)
+                return 0.5;
+            double start = m.StartTime, end = m.EndTime;
+            var open = start <= end ? now >= start && now < end : now >= start || now < end;
+            var untilStart = start - now.Value;
+            if (untilStart < 0)
+                untilStart += 24;
+            return open || untilStart <= TimedSoonEorzeaHours ? 1 : 0.5;
+        }
+        if (m.IsWeather)
+            return WeatherOutlook.GoldWeight(m);
+        return 1;
+    }
+
+    /// <summary>Every critical and provisional mission (the planner's "up" lists, for Gold Completion's moon choice).</summary>
+    private static HashSet<uint> SpecialMissions => _special ??= CosmicHelper.SheetMissionDict
+        .Where(kv => kv.Value.IsCritical || kv.Value.IsProvisional).Select(kv => kv.Key).ToHashSet();
+    private static HashSet<uint>? _special;
+
+    /// <summary>Set while scoring Gold Completion with the crafter pool on (GoldPool): crafters with a soul crystal.</summary>
+    private static HashSet<uint>? _poolCrystals;
+
+    /// <summary>10 Eorzea hours ≈ 29 real minutes (an Eorzea day is 70 minutes).</summary>
+    private const double TimedSoonEorzeaHours = 10;
+
+    private static unsafe double? EorzeaHourNow()
+    {
+        var fw = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Instance();
+        if (fw == null)
+            return null;
+        var et = DateTimeOffset.FromUnixTimeSeconds(fw->ClientTime.EorzeaTime);
+        return et.Hour + et.Minute / 60.0;
+    }
+
+    /// <summary>Moon scores are totals, so the tiers are proportional only (no "within 3" rule). Gold isn't tiered at
+    /// all: every ungolded mission counts, so 9 against 7 is a real difference (moon priority only for exact ties).</summary>
+    private static double? TierFraction(DailiesPerk perk)
+        => perk == DailiesPerk.Gold ? null
+         : perk == DailiesPerk.Leveling ? DailiesPlanner.XpTierFraction : DailiesPlanner.TierFraction;
 
     /// <summary>Highest first, key by key; a key with a fraction only splits "same tier as the best" from the rest.</summary>
     private static List<MoonScore> SortByTiers(List<MoonScore> list, List<(Func<MoonScore, double> Key, double? Fraction)> keys, int i)

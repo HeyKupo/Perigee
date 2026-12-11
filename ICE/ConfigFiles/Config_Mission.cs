@@ -5,7 +5,46 @@ namespace ICE.ConfigFiles;
 
 public partial class Config
 {
-    public ModeSelect SelectedMode { get; set; } = ModeSelect.DailiesMode;
+    /// <summary>
+    /// Perigee: the mode is per character. Reading gives the current character's mode (CharacterOverride.SelectedMode),
+    /// or <see cref="SelectedModeDefault"/> for a character that hasn't picked one; setting saves it for the current
+    /// character and as the default. Not saved itself (the default is, under the old "SelectedMode" key).
+    /// </summary>
+    [Newtonsoft.Json.JsonIgnore]
+    [JsonIgnore]
+    public ModeSelect SelectedMode
+    {
+        get => CurrentCharacterId() is var cid && cid != 0 && CharacterOverrides.TryGetValue(cid, out var ov) && ov.SelectedMode is { } mode
+            ? mode
+            : SelectedModeDefault;
+        set
+        {
+            SelectedModeDefault = value;
+            var cid = CurrentCharacterId();
+            if (cid == 0)
+                return;
+            if (!CharacterOverrides.TryGetValue(cid, out var ov))
+                CharacterOverrides[cid] = ov = new CharacterOverride();
+            ov.SelectedMode = value;
+        }
+    }
+
+    /// <summary>The mode last picked on any character; used by characters that haven't picked one yet.</summary>
+    [Newtonsoft.Json.JsonProperty("SelectedMode")]
+    [JsonPropertyName("SelectedMode")]
+    public ModeSelect SelectedModeDefault { get; set; } = ModeSelect.DailiesMode;
+
+    private static ulong CurrentCharacterId()
+    {
+        try
+        {
+            return ECommons.GameHelpers.Player.CID is var cid && cid != 0 ? (ulong)cid : 0UL;
+        }
+        catch
+        {
+            return 0UL;
+        }
+    }
     public bool OnlyGrabMission_Debug { get; set; } = false;
     public int TargetLevel { get; set; } = 100;
     public bool StopWhenLevel { get; set; } = false;

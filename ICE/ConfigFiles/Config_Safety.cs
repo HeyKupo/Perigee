@@ -12,7 +12,6 @@ public partial class Config
     public int DelayCraftIncrease { get; set; } = 2500;
     public bool AnimationLockAbandon { get; set; } = true;
     public bool JumpIfStuck_V2 { get; set; } = true;
-    public bool RetargetIfStuck { get; set; } = false;
     public int StuckDelayMs { get; set; } = 1000;
     public int DelayPostRelic { get; set; } = 0;
     public bool Delay_Aethernet { get; set; } = false;

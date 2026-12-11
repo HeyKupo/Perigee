@@ -1,13 +1,16 @@
 # Perigee
 
-Plans and runs your Cosmic Exploration day.
+Plans and runs your Cosmic Exploration day: efficiency through prediction, not brute force.
 
-Perigee is built on [Ice's Cosmic Exploration (ICE)](https://github.com/LeontopodiumNivale14/Ices-Cosmic-Exploration) and keeps everything that makes ICE [great](https://github.com/LeontopodiumNivale14/Ices-Cosmic-Exploration#readme). On top of that, it adds:
+Perigee is built on [Ice's Cosmic Exploration (ICE)](https://github.com/LeontopodiumNivale14/Ices-Cosmic-Exploration) and keeps everything that makes ICE [great](https://github.com/LeontopodiumNivale14/Ices-Cosmic-Exploration#readme). What it adds:
 
-- **Dailies mode:** today's Stellar Successes in three missions, picked across every class toward your own per-character priorities (relic, credits, gold, tokens, leveling, Dronebits), with opt-ins for EX, EX+ and provisional missions.
-- **Moon today:** a recommended moon for every mode, with the reasoning shown, and a per-character moon priority for when moons are otherwise even.
-- **Moon travel:** a "Go to [moon]" button, and optional travel to Moon today when you press Start, through each moon's Cruisingway just as you would by hand.
-- **Information panel** on the overlay: ungolded missions up, golded missions that unlock an ungolded sequential, criticals up and allowed provisionals up.
+- **Dailies mode:** today's Stellar Successes in three missions, picked across every class toward your own per-character priorities (relic, credits, gold, tokens, leveling).
+- **Gold Completion that finishes the job:** works through every class's missions at once, takes rare windows and Red Alerts first, prioritizes the classes holding soul crystals so they can move on sooner, and stops wasting time on what can't gold yet — no endless accept-and-abandon loops.
+- **Forecasts:** upcoming Red Alerts (pinned down over time from the Mech Ops schedule), weather and timed-mission windows, and Mech Ops, shown on the overlay and used to decide what to do next so you don't have to think about it.
+- **Moon choice and travel:** a recommended moon for every mode, a Go button and, in Gold Completion, hops between moons when a window or Red Alert is coming elsewhere — checking the other moons while it waits instead of idling.
+- **Overview on the overlay:** what's up on this moon, Red Alerts and Mech Ops at a glance, and Gold Progress per class with what's coming next and when each soul crystal can move on.
+
+A bunch of other QoL changes and bug fixes.
 
 `/perigee` opens the main window. `/perigee help` lists the commands.
 
@@ -25,7 +28,7 @@ Don't run Perigee and ICE at the same time: both automate Cosmic Exploration. Di
 - Artisan | Repo: `https://github.com/PunishXIV/Artisan`
 
 ### Fishing
-- AutoHook | Repo: `https://github.com/InitialDet/AutoHook`
+- AutoHook | Repo: `https://github.com/PunishXIV/AutoHook`
 - How to auto-accept collectables: `https://github.com/PunishXIV/AutoHook/blob/main/AcceptCollectable.md`
 
 ### Gathering

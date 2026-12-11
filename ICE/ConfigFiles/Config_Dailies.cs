@@ -12,10 +12,17 @@ public enum OverlayInfoPanel
 
 public partial class Config
 {
-    /// <summary>Overlay info panel. By default it replaces the relic XP section once the current class's relic is maxed.</summary>
+    /// <summary>Old overlay info panel setting (Never / when the relic is maxed / Always). Replaced by
+    /// <see cref="Overlay_ShowOverview"/>; read once to carry "Never" over.</summary>
     public OverlayInfoPanel Overlay_InfoPanel { get; set; } = OverlayInfoPanel.WhenRelicMaxed;
 
-    /// <summary>Overlay info panel's collapsible header is open (like Overlay_RelicXpExpanded).</summary>
+    /// <summary>Overlay: show the Overview section (Moon today, Red Alert, Gold Progress, what's up on this moon). On by default.</summary>
+    public bool Overlay_ShowOverview { get; set; } = true;
+
+    /// <summary>Set once <see cref="Overlay_InfoPanel"/> was carried over to <see cref="Overlay_ShowOverview"/>.</summary>
+    public bool Overlay_OverviewMigrated { get; set; } = false;
+
+    /// <summary>Overlay Overview's collapsible header is open (like Overlay_RelicXpExpanded).</summary>
     public bool Overlay_InfoExpanded { get; set; } = true;
 
     /// <summary>
@@ -47,8 +54,23 @@ public partial class Config
     /// </summary>
     public string Dailies_MoonPriority { get; set; } = "";
 
+    /// <summary>
+    /// Moon choice: per-moon wants ("1291:CT,1319:N", see MoonWants); empty = none (priority only).
+    /// Global default; per character via CharacterOverride.Dailies_MoonWants (read through Char_Info).
+    /// </summary>
+    public string Dailies_MoonWants { get; set; } = "";
+
     /// <summary>On Start (modes with a Moon today): if Moon today is another moon, travel there first (via Cruisingway).</summary>
     public bool MoonTravel_AtStart { get; set; } = true;
+
+    /// <summary>Dailies: write a local log of picks and mission results for tuning (see DailiesLog). Off by default.</summary>
+    public bool Dailies_LogToFile { get; set; } = false;
+
+    /// <summary>Folder for the Dailies log; empty = "logs" in Perigee's config folder.</summary>
+    public string Dailies_LogFolder { get; set; } = "";
+
+    /// <summary>Each character's gold reliability per mission (see GoldRecord): character id → mission id → record.</summary>
+    public Dictionary<ulong, Dictionary<uint, MissionGoldRecord>> Perigee_GoldRecords { get; set; } = new();
 
     /// <summary>Dailies: each character's gold chain per moon (territory id), as last seen there, for "Moon today".</summary>
     public Dictionary<ulong, Dictionary<uint, int>> Dailies_Chains { get; set; } = new();
@@ -63,6 +85,27 @@ public partial class Config
         public bool Gold { get; set; }
         /// <summary>One entry per mission ended since that reset, with what was picked and why (Dailies tab table).</summary>
         public List<DailiesDoneEntry> Log { get; set; } = new();
+    }
+
+    /// <summary>One character's results on one mission (see GoldRecord).</summary>
+    public class MissionGoldRecord
+    {
+        /// <summary>Every time it ended (turned in, failed or abandoned) while Perigee was loaded.</summary>
+        public int Ends { get; set; }
+        /// <summary>Ends that were going for gold (and every gold).</summary>
+        public int GoldTries { get; set; }
+        public int Golds { get; set; }
+        /// <summary>Total seconds of the golds whose time is known, and how many those are.</summary>
+        public double GoldSeconds { get; set; }
+        public int GoldTimed { get; set; }
+        public DateTime LastUtc { get; set; }
+        /// <summary>Last result (Gold / Silver / Bronze / None), "(target unknown)" when it wasn't counted as a gold try.</summary>
+        public string LastResult { get; set; } = "";
+        /// <summary>When it last missed gold on a gold try (MinValue = never); Gold Completion rotates by it.</summary>
+        public DateTime LastMissUtc { get; set; } = DateTime.MinValue;
+        /// <summary>Gold tries in a row that ran out of materials, and the gear (GearSetup) they were made with.</summary>
+        public int DepletedStreak { get; set; }
+        public string DepletedSetup { get; set; } = "";
     }
 
     public class DailiesDoneEntry

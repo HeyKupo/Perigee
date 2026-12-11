@@ -28,6 +28,7 @@ public static partial class GatheringUtil
             else
                 PluginLog.Warning($"[FishingPresets] No registrar for {moon.DisplayName} ({moon.TerritoryId})");
         }
+        RegisterPerigee();
     }
 
     internal static bool HasFishingRegistrar(uint territoryId) =>

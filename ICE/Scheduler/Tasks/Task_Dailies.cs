@@ -1,6 +1,7 @@
 ﻿using ECommons.GameHelpers;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using ICE.Sounds;
+using ICE.Ui.Debug_Tabs.Debug_Ui;
 using ICE.Utilities.Cosmic_Helper;
 using ICE.Utilities.Dailies;
 using System.Collections.Generic;
@@ -30,6 +31,8 @@ namespace ICE.Scheduler.Tasks
         private static DateTime _successesDeadline;
         private static int _picks;
         private static readonly HashSet<uint> _finalRelicTried = new();
+        private static bool _runStartLogged;      // Dailies log: moon choice written once per run
+        private static uint _settleLogged;        // Dailies log: "settling for less than gold" written once per mission
 
         /// <summary>Called when the plugin is started.</summary>
         internal static void ResetRun()
@@ -40,6 +43,7 @@ namespace ICE.Scheduler.Tasks
             _successesReadAtEnded = -1;
             _picks = 0;
             _finalRelicTried.Clear();
+            _runStartLogged = false;
         }
 
         public static void Enqueue()
@@ -136,6 +140,12 @@ namespace ICE.Scheduler.Tasks
                 return true;
             }
 
+            if (!_runStartLogged && DailiesLog.Enabled)
+            {
+                _runStartLogged = true;
+                LogRunStart();
+            }
+
             var plan = BuildPlan(out var notReady);
             if (plan == null)
             {
@@ -147,6 +157,7 @@ namespace ICE.Scheduler.Tasks
             var next = plan.Next;
             if (next == null)
             {
+                DailiesLog.Write("no pick", Ui_Dailies.BuildReport(plan, _successes, null));
                 Stop("Dailies: no mission on this moon fits your perks right now. Try another moon, or wait for criticals/provisionals.");
                 return true;
             }
@@ -160,6 +171,7 @@ namespace ICE.Scheduler.Tasks
             {
                 IceLogging.Info($"Couldn't start {missionId} after {MaxGrabAttempts} tries; skipping it for this run", Tag);
                 _skipped.Add(missionId);
+                DailiesLog.Write("skipped", $"[{missionId}] {sheet.Name}: couldn't start it after {MaxGrabAttempts} tries; skipped for this run");
                 return false; // re-plan without it on the next frame
             }
 
@@ -169,8 +181,23 @@ namespace ICE.Scheduler.Tasks
                 $"Perks: {string.Join(" > ", plan.Perks)} | Chain: {plan.ChainCount?.ToString() ?? "?"}", Tag);
             DailiesDoneTracker.NotePick(missionId,
                 $"pick #{_picks}: {next.PickedMissionNote} | perks {string.Join(" > ", plan.Perks)} | chain {plan.ChainCount?.ToString() ?? "?"}");
+            DailiesLog.Write($"pick #{_picks}",
+                $"picked {(Job)next.Job} [{missionId}] {sheet.Name}: {next.PickedMissionNote}\n\n" + Ui_Dailies.BuildReport(plan, _successes, null));
             Task_CheckMissions.Dailies_Grab(missionId, missionJob);
             return true;
+        }
+
+        /// <summary>Dailies log: Moon today and every moon's scores, once when a run starts picking.</summary>
+        private static void LogRunStart()
+        {
+            try
+            {
+                DailiesLog.Write("run start", Ui_MoonChoice.BuildReport(MoonChoice.Build(ModeSelect.DailiesMode)));
+            }
+            catch (Exception ex)
+            {
+                DailiesLog.Write("run start", $"moon choice failed: {ex.Message}");
+            }
         }
 
         /// <summary>Reads boards / chain / caps and runs the planner; null when the game data isn't ready.</summary>
@@ -219,6 +246,7 @@ namespace ICE.Scheduler.Tasks
 
         private static void Stop(string message)
         {
+            DailiesLog.Write("stop", message);
             IceLogging.ChatInfo(message, "[Perigee]");
             if (C.PlaySoundAlert)
                 _ = SoundPlayer.PlaySoundAsync();
@@ -250,6 +278,11 @@ namespace ICE.Scheduler.Tasks
 
             var since = DailiesDoneTracker.ActiveSince;
             var overBudget = since != DateTime.MinValue && (DateTime.Now - since).TotalSeconds >= GoldBudget(missionId);
+            if (overBudget && _settleLogged != missionId)
+            {
+                _settleLogged = missionId;
+                DailiesLog.Write("settling", $"[{missionId}] {m.Name} ({(Job)m.Jobs[0]} lv {classLevel}): past its gold budget of {GoldBudget(missionId):0}s, takes bronze or better");
+            }
             return overBudget ? MissionRank.Bronze : MissionRank.Gold;
         }
 

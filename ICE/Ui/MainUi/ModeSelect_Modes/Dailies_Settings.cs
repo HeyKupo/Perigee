@@ -2,6 +2,7 @@
 using ICE.ConfigFiles;
 using ICE.Utilities.Cosmic_Helper;
 using ICE.Utilities.Dailies;
+using System.Collections.Generic;
 
 namespace ICE.Ui.MainUi.ModeSelect_Modes
 {
@@ -88,7 +89,8 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
         /// <summary>
         /// Per-character moon priority for "Moon today", in every mode: among moons about equally good for what the mode
         /// is going for, the higher one wins. Never overrides that (a moon that's the only one with needed research still wins).
-        /// Drawn under the mode list, not just for Dailies.
+        /// Each row also shows what the character wants from that moon (MoonWants): read-only, and editable checkboxes
+        /// while the mouse is over the row. Drawn under the mode list (inside the Mode Selection popup), not just for Dailies.
         /// </summary>
         internal static void DrawMoonPriority()
         {
@@ -97,11 +99,27 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                 return;
 
             var order = MoonChoice.Current();
+            var wants = MoonWants.Current();
             var changed = false;
             ImGui.Text($"Moon priority (this character{(IsMoonPriorityOverridden() ? "" : ", using default")}): breaks ties between moons about equally good for this mode's goal");
+            ImGuiEx.HelpMarker(
+                "Hover a moon to choose what you want from it:\n" +
+                "- Credit / Tokens / Dronebits: you want this moon's currency. Among moons the mode's goal can't separate, a moon " +
+                "with a want beats one without; when your Dailies perks include Credit, Tokens or Dronebits, the moons with " +
+                "that want ticked win that perk.\n" +
+                "- Exclude: only use this moon when necessary — when gold completion is part of the goal and it still has " +
+                "ungolded missions, or when it's the only moon with research a class still needs (e.g. type VII). " +
+                "Turns its Credit / Tokens / Dronebits off (they come back when you untick it).");
+
+            var nameWidth = ImGui.GetFontSize() * 13;
+            uint hoveredNow = 0;
             for (var i = 0; i < order.Count; i++)
             {
+                var id = order[i];
                 ImGui.PushID($"moon{i}");
+                var rowStart = ImGui.GetCursorScreenPos();
+                var rowWidth = ImGui.GetContentRegionAvail().X;
+                var localX = ImGui.GetCursorPosX();
                 if (ImGui.ArrowButton("up", ImGuiDir.Up) && i > 0)
                 {
                     (order[i - 1], order[i]) = (order[i], order[i - 1]);
@@ -114,9 +132,22 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                     changed = true;
                 }
                 ImGui.SameLine();
-                ImGui.Text($"{i + 1}. {CosmicMoonRegistry.GetDisplayName(order[i])}");
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextUnformatted($"{i + 1}. {CosmicMoonRegistry.GetDisplayName(id)}");
+                ImGui.SameLine(localX + nameWidth);
+                if (DrawWants(id, wants, _hoveredMoon == id, localX + nameWidth))
+                {
+                    var ov = OverrideFor(cid);
+                    ov.Dailies_MoonWants = MoonWants.Format(wants);
+                    C.Save();
+                }
+                var rowEnd = new Vector2(rowStart.X + rowWidth, ImGui.GetItemRectMax().Y);
+                if (ImGui.IsMouseHoveringRect(rowStart, rowEnd))
+                    hoveredNow = id;
                 ImGui.PopID();
             }
+            _hoveredMoon = hoveredNow; // checkboxes show from the next frame on, for the row under the mouse
+
             if (IsMoonPriorityOverridden())
             {
                 if (ImGui.SmallButton("Reset to default##moons"))
@@ -132,6 +163,74 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                 ov.Dailies_MoonPriority = MoonChoice.Format(order);
                 C.Save();
             }
+        }
+
+        private static uint _hoveredMoon;
+
+        /// <summary>The slots on a moon's row, left to right; each always sits at the same place, so rows line up.</summary>
+        private static readonly MoonWant[] WantSlots =
+            { MoonWant.OnlyWhenNecessary, MoonWant.Credit, MoonWant.Tokens, MoonWant.Dronebits };
+
+        private static string SlotLabel(MoonWant w) => w == MoonWant.OnlyWhenNecessary ? "Exclude" : w.ToString();
+
+        /// <summary>
+        /// One moon's wants on its priority row, in fixed slots: Exclude, Credit, Tokens, Dronebits (the last two only on
+        /// moons that have them). Checkboxes while hovered (Exclude greys the currencies out and keeps their ticks), else
+        /// the ticked ones as text in the same slots. Returns true when <paramref name="wants"/> was changed.
+        /// </summary>
+        private static bool DrawWants(uint moon, Dictionary<uint, MoonWant> wants, bool editable, float startX)
+        {
+            var current = wants.TryGetValue(moon, out var cw) ? cw : MoonWant.None;
+            var offered = MoonWants.Offered(moon) | MoonWant.OnlyWhenNecessary;
+            var excluded = current.HasFlag(MoonWant.OnlyWhenNecessary);
+            var slotWidth = ImGui.GetFontSize() * 6.5f;
+
+            if (!editable)
+            {
+                var shown = false;
+                for (var s = 0; s < WantSlots.Length; s++)
+                {
+                    var w = WantSlots[s];
+                    // Excluded: only "Excluded" (the currencies are off while it's on).
+                    if (!current.HasFlag(w) || (excluded && w != MoonWant.OnlyWhenNecessary))
+                        continue;
+                    if (shown || s > 0)
+                        ImGui.SameLine(startX + s * slotWidth);
+                    ImGui.TextUnformatted(w == MoonWant.OnlyWhenNecessary ? "Excluded" : w.ToString());
+                    shown = true;
+                }
+                if (!shown)
+                    ImGui.TextDisabled("-");
+                return false;
+            }
+
+            var updated = current;
+            for (var s = 0; s < WantSlots.Length; s++)
+            {
+                var w = WantSlots[s];
+                if (!offered.HasFlag(w))
+                    continue;
+                if (s > 0)
+                    ImGui.SameLine(startX + s * slotWidth);
+                var disabled = excluded && w != MoonWant.OnlyWhenNecessary;
+                if (disabled)
+                    ImGui.BeginDisabled();
+                var on = current.HasFlag(w);
+                if (ImGui.Checkbox(SlotLabel(w), ref on))
+                    updated = on ? updated | w : updated & ~w;
+                if (disabled)
+                    ImGui.EndDisabled();
+                if (w == MoonWant.OnlyWhenNecessary && ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Only when necessary: gold completion with ungolded missions here,\nor the only moon with research a class still needs.");
+            }
+
+            if (updated == current)
+                return false;
+            if (updated == MoonWant.None)
+                wants.Remove(moon);
+            else
+                wants[moon] = updated;
+            return true;
         }
 
         /// <summary>Per-character opt-in for provisional / EX / EX+ missions; sub-options only when allowed.</summary>

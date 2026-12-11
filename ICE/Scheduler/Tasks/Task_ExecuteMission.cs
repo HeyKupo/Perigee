@@ -136,7 +136,8 @@ namespace ICE.Scheduler.Tasks
             else
             {
                 IceLogging.Verbose("Basic Fishing preset (bless) single import it is", "AH Import");
-                P.AutoHook.CreateAndSelectAnonymousPreset(preset);
+                // Perigee: make sure the preset covers the bait in use, so the user's global preset can't take over.
+                P.AutoHook.CreateAndSelectAnonymousPreset(global::ICE.Utilities.GatheringHelper.GatheringUtil.WithAllBaitsFallback(preset));
             }
         }
     }

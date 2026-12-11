@@ -157,22 +157,39 @@ namespace ICE.IPC
         public void CheckArtisanSettings(ushort recipeId, uint missionId, bool isExpert, bool isLeveling = false)
         {
             if (!C.MissionConfig.TryGetValue(missionId, out var configInfo))
+            {
+                // Perigee: not in ICE's mission settings, so Artisan keeps its own choice (logged at mission end).
+                Utilities.Dailies.CraftLog.Note(missionId, recipeId, isExpert, "Artisan's own (not in ICE's settings)");
                 return;
+            }
             if (!configInfo.CraftSettings.TryGetValue(recipeId, out var recipeSettings))
-                return;
+            {
+                // Perigee: a recipe gets its entry only when its mission is opened in the settings or crafted by the
+                // normal craft step, so dual-class missions (and others) never had one and Artisan kept whatever solver
+                // it used last. Give it the default entry (use the global settings) and carry on.
+                recipeSettings = new();
+                configInfo.CraftSettings[recipeId] = recipeSettings;
+                C.SaveDebounced();
+            }
 
             // Resolve the effective settings — global profile or per-recipe config
             ArtisanSettings effectiveSettings;
             if (recipeSettings.UseGlobal)
             {
-                var global = isExpert ? C.Artisan_GlobalExpert : C.Artisan_GlobalStandard;
+                // Perigee: this character's override when it has one (ICE read the global settings only, so a
+                // character's own Expert / Standard solver never reached Artisan).
+                var global = isExpert ? Utilities.Char_Info.Artisan_GlobalExpert : Utilities.Char_Info.Artisan_GlobalStandard;
+                // Perigee: EX / EX+ on a standard recipe take the Expert column's food and medicine (option).
+                var consumables = !isExpert && C.Perigee_ExConsumables
+                    && CosmicHelper.SheetMissionDict.TryGetValue(missionId, out var mission) && mission.Rank >= 5
+                    ? Utilities.Char_Info.Artisan_GlobalExpert : global;
                 effectiveSettings = new ArtisanSettings
                 {
                     UseGlobal = true,
-                    FoodId = global.FoodId,
-                    FoodHQ = global.FoodHQ,
-                    PotionId = global.PotionId,
-                    PotionHQ = global.PotionHQ,
+                    FoodId = consumables.FoodId,
+                    FoodHQ = consumables.FoodHQ,
+                    PotionId = consumables.PotionId,
+                    PotionHQ = consumables.PotionHQ,
                     ManualId = global.ManualId,
                     SquadronManualId = global.SquadronManual,
                     ArtisanSolverType = global.SolverType,
@@ -188,10 +205,16 @@ namespace ICE.IPC
             if (isLeveling)
                 effectiveSettings.ArtisanSolverType = ArtisanCraftType.ProgressOnly;
 
-            if (CraftSettings.TryGetValue(recipeId, out var cached) && ArtisanSettingsEqual(cached, effectiveSettings))
-                return;
+            // Perigee: the solver ICE asks for (the mission-end logs show it next to the recipe's difficulty).
+            Utilities.Dailies.CraftLog.Note(missionId, recipeId, isExpert,
+                Utilities.Dailies.CraftLog.SolverName(effectiveSettings.ArtisanSolverType, effectiveSettings.MacroName ?? "") +
+                (recipeSettings.UseGlobal ? $" (global {(isExpert ? "Expert" : "Standard")})" : " (per recipe)"));
 
-            LogArtisanSettingsChange(recipeId, missionId, isExpert, isLeveling, cached, effectiveSettings);
+            // Perigee: send every time. ICE skipped this when it had already sent the same settings this session, but
+            // choosing a solver by hand in Artisan in between changes what Artisan uses, so the next run kept the hand
+            // choice. Only a change is logged.
+            if (!CraftSettings.TryGetValue(recipeId, out var cached) || !ArtisanSettingsEqual(cached, effectiveSettings))
+                LogArtisanSettingsChange(recipeId, missionId, isExpert, isLeveling, cached, effectiveSettings);
 
             AssignArtisanRecipe(recipeId, effectiveSettings, isExpert);
             CraftSettings[recipeId] = new ArtisanSettings

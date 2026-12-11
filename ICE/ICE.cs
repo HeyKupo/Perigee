@@ -92,6 +92,7 @@ public sealed partial class ICE : IDalamudPlugin
             """);
         Init();
         Svc.Framework.Update += Tick;
+        Svc.Chat.LogMessage += Utilities.Conditions.FishLog.OnLogMessage;
         Svc.PluginInterface.UiBuilder.Draw += OnDraw;
 
         TaskManager = new(new(showDebug: false, timeLimitMS: 10 * 60 * 3000));
@@ -132,6 +133,8 @@ public sealed partial class ICE : IDalamudPlugin
 
     private void Tick(object _)
     {
+        Utilities.Conditions.ConditionsWatch.Tick();
+        Utilities.Conditions.FishLog.Tick();
         if (Player.Available && PlayerHelper.IsInCosmicZone())
         {
             if (EzThrottler.Throttle("Update Character Stats"))
@@ -143,6 +146,8 @@ public sealed partial class ICE : IDalamudPlugin
                 SchedulerMain.Tick();
             WeatherForecastHandler.Tick();
             Utilities.Dailies.DailiesDoneTracker.Tick();
+            Utilities.Conditions.RedAlerts.Tick();
+            Utilities.Conditions.MechOps.Tick();
 
             if (C.FakeIncreaseFisher)
             {
@@ -201,6 +206,7 @@ public sealed partial class ICE : IDalamudPlugin
     public void Dispose()
     {
         GenericHelpers.Safe(() => Svc.Framework.Update -= Tick);
+        GenericHelpers.Safe(() => Svc.Chat.LogMessage -= Utilities.Conditions.FishLog.OnLogMessage);
         GenericHelpers.Safe(() => Svc.PluginInterface.UiBuilder.Draw -= OnDraw);
         GenericHelpers.Safe(() => Svc.PluginInterface.UiBuilder.Draw -= windowSystem.Draw);
         GenericHelpers.Safe(() => Svc.ClientState.TerritoryChanged -= OnTerritoryChange);

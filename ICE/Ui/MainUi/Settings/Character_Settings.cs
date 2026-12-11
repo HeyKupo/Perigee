@@ -270,6 +270,19 @@ namespace ICE.Ui.MainUi.Settings
             ImGuiEx.IconWithText(FontAwesomeIcon.Wrench, "Global Artisan Settings");
             ImGui.Dummy(new Vector2(0, 5));
 
+            if (ov == null)
+            {
+                var exConsumables = C.Perigee_ExConsumables;
+                if (ImGui.Checkbox("Use the Expert food and medicine on all EX / EX+ missions", ref exConsumables))
+                {
+                    C.Perigee_ExConsumables = exConsumables;
+                    C.Save();
+                }
+                ImGuiEx.HelpMarker("EX and EX+ missions on a standard recipe use the food and medicine set under Expert Craft Settings " +
+                                   "(the solver still follows the recipe). Leave food and medicine empty under Standard so other missions spend nothing.");
+                ImGui.Dummy(new Vector2(0, 5));
+            }
+
             // Resolve which artisan objects we're actually editing
             var craft_Standard = ov?.Artisan_GlobalStandard ?? C.Artisan_GlobalStandard;
             var craft_Expert = ov?.Artisan_GlobalExpert ?? C.Artisan_GlobalExpert;

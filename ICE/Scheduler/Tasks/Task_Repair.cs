@@ -149,7 +149,7 @@ namespace ICE.Scheduler.Tasks
                     }
                     else if (EzThrottler.Throttle("Sending Repair Request", 2000))
                     {
-                        if (C.RepairAllGear)
+                        if (Char_Info.RepairAllGear)
                         {
                             IceLogging.Debug("Firing off callbacl to repair all", "Self Repair Task: All");
                             GenericHandlers.FireCallback("Repair", true, 1);

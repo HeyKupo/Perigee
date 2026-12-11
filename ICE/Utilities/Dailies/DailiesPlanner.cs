@@ -273,7 +273,7 @@ public static class DailiesPlanner
 
     private static void ComputeUnlocks(ClassEval eval)
     {
-        // Wiki rules: C = 3 unique D completed (lv 50), B = 4 unique C completed (lv 90),
+        // Unlock rules: C = 3 unique D completed (lv 50), B = 4 unique C completed (lv 90),
         // A = 5 unique B completed with 3 gold (lv 100). Unlocks are per class, on every moon.
         int done(uint rank) => CosmicHelper.SheetMissionDict.Values.Count(m =>
             m.Jobs.Contains(eval.Job) && m.Rank == rank && IsStandard(m)
@@ -353,7 +353,10 @@ public static class DailiesPlanner
             if (m.Jobs.Count > 1 && !(eval.DualAllowed && m.Jobs.All(j => Player.GetLevel((Job)j) >= MaxClassLevel)))
                 continue; // single-class only, unless Gold first (all-gold achievement includes dual-class missions)
 
-            bool HardAllowed() => plan.Hard.Allows(m, goldOn, CosmicHandler.MissionStatus(id) == CosmicHelper.Status.Gold);
+            // "Skip if golded" doesn't skip a golded mission that unlocks an ungolded sequential (e.g. EX → EX+):
+            // doing it again is the only way to get the sequential up.
+            bool HardAllowed() => plan.Hard.Allows(m, goldOn,
+                CosmicHandler.MissionStatus(id) == CosmicHelper.Status.Gold && !_spawners.ContainsKey(id));
 
             bool eligible;
             if (m.IsCritical)

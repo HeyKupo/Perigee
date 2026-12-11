@@ -315,6 +315,18 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                         C.Save();
                     }
 
+                    // Perigee: Relic Grind picks the class (RelicClass).
+                    bool relicPickClass = C.Perigee_RelicPickClass;
+                    if (ImGui.Checkbox("Relic Mode: pick the class (as Dailies does)", ref relicPickClass))
+                    {
+                        C.Perigee_RelicPickClass = relicPickClass;
+                        C.Save();
+                    }
+                    ImGuiEx.HelpMarker("On: Relic Grind picks the class as Dailies does: biggest catch-up research bonus first, then the\n" +
+                        "class closest to its next tier. It stays on it until its stage moves, then takes the next one — and goes to that\n" +
+                        "class's moon.\n" +
+                        "Off: it works on the class you're on when you press Start.");
+
                     bool OnlySelected = C.XPRelicOnlyEnabled;
                     if (ImGui.Checkbox("Relic Mode: Only Enabled", ref OnlySelected))
                     {

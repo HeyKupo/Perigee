@@ -85,22 +85,23 @@ public static partial class SettingsUi
 
     private static readonly SettingEntry Overlay_InfoPanel = new()
     {
-        Label = "Info panel on Overlay",
+        Label = "Overview on Overlay",
         Category = OverlayCategory,
-        Keywords = new[] { "Overlay", "Info", "Panel", "Moon", "Today", "Ungolded", "Gold", "Critical", "Provisional", "Sequential", "Relic", "Maxed" },
+        Keywords = new[] { "Overlay", "Overview", "Info", "Information", "Panel", "Moon", "Today", "Red Alert", "Gold", "Progress", "Ungolded", "Critical", "Provisional", "Sequential" },
         Draw = () =>
         {
-            string[] labels = ["Never", "Instead of relic XP once the class's relic is maxed", "Always"];
-            var current = (int)C.Overlay_InfoPanel;
-            ImGui.SetNextItemWidth(320);
-            if (ImGui.Combo("Info panel on overlay", ref current, labels, labels.Length))
+            var show = C.Overlay_ShowOverview;
+            if (ImGui.Checkbox("Show Overview on overlay", ref show))
             {
-                C.Overlay_InfoPanel = (ConfigFiles.OverlayInfoPanel)current;
+                C.Overlay_ShowOverview = show;
                 C.Save();
             }
-            ImGuiEx.HelpMarker("Moon today: the best moon for the selected mode's goal (hover it for the reason; full comparison in Ui → Moon choice).\n" +
-                               "Then what's up on this moon: ungolded missions you can pick, golded ones that unlock an ungolded sequential,\n" +
-                               "criticals, and provisionals you've allowed. Hover a line for the missions.");
+            ImGuiEx.HelpMarker("A collapsible section on the overlay, for a quick look:\n" +
+                               "-> Moon today: the best moon for the selected mode's goal (hover for the reason; full comparison in Ui → Moon choice)\n" +
+                               "-> Red Alert: moons with one on or likely soon (hover for every moon)\n" +
+                               "-> Gold Progress: classes golded on all moons (hover for each class)\n" +
+                               "-> What's up on this moon: ungolded missions, golded ones that unlock an ungolded sequential, criticals, provisionals\n" +
+                               "Collapse it to keep it out of the way.");
         }
     };
 

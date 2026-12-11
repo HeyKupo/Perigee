@@ -96,6 +96,15 @@ namespace ICE.Utilities
             Enqueue(target);
         }
 
+        /// <summary>Gold Completion hopping (GoldHop): travel during a run. False with the reason when it can't.</summary>
+        public static bool TryHop(uint target, out string why)
+        {
+            if (!CanTravel(target, out why))
+                return false;
+            Enqueue(target);
+            return true;
+        }
+
         public static void Stop()
         {
             if (_target == 0)
@@ -106,6 +115,10 @@ namespace ICE.Utilities
             if (P.Navmesh.Installed && P.Navmesh.IsRunning())
                 P.Navmesh.Stop();
         }
+
+        /// <summary>The run started in the middle of a mission: "travel at start" is for a run's start, not for after
+        /// that mission (it could leave right after a gold that brought up a wanted sequential here).</summary>
+        public static void SkipAtStart() => _atStartDone = true;
 
         /// <summary>
         /// At Start, once per run: if Moon today for the mode isn't this moon, go there first. True when a trip was queued
@@ -118,6 +131,18 @@ namespace ICE.Utilities
             _atStartDone = true;
             if (!MoonChoice.Modes.Contains(mode))
                 return false;
+            // Gold Completion: something it would take is on this moon's board → stay (the pick decides, then hops).
+            if (mode == ModeSelect.MissionGoldMode && GoldPool.Active && DailiesMissionState.TryRead(out var boards))
+            {
+                var cid = (ulong)Player.CID;
+                var crystals = GoldPool.Crystals();
+                var up = boards.Values.SelectMany(jm => jm.Basic.Concat(jm.Provisional).Concat(jm.Sequential).Concat(jm.Critical));
+                if (up.Any(id => CosmicHelper.SheetMissionDict.TryGetValue(id, out var m) && GoldPool.WantsOrSpawns(cid, id, m, crystals)))
+                {
+                    IceLogging.Info("Something to gold on this board: staying instead of going to Moon today", Tag);
+                    return false;
+                }
+            }
 
             MoonChoice.Result? result;
             try
@@ -172,8 +197,26 @@ namespace ICE.Utilities
             );
         }
 
+        // Perigee: small random pauses at the Cruisingway, as a player takes: before talking once there, before
+        // blasting off (longer the further the target is in the moon list — Sinus, Phaenna, Oizys, Auxesia — as a
+        // player clicks across and waits for it to scroll), and before answering the confirm.
+        private static DateTime _waitUntil = DateTime.MinValue;
+        private static string _waitFor = "";
+
+        /// <summary>False until a random pause for this step has passed (set the first time it's asked).</summary>
+        private static bool Paused(string step, double minSeconds, double maxSeconds)
+        {
+            if (_waitFor != step)
+            {
+                _waitFor = step;
+                _waitUntil = DateTime.Now.AddSeconds(minSeconds + Random.Shared.NextDouble() * (maxSeconds - minSeconds));
+            }
+            return DateTime.Now < _waitUntil;
+        }
+
         private static bool? Begin(uint from, uint target)
         {
+            _waitFor = "";
             IceLogging.Info($"Travelling {CosmicMoonRegistry.GetDisplayName(from)} → {CosmicMoonRegistry.GetDisplayName(target)}", Tag);
             return true;
         }
@@ -191,6 +234,8 @@ namespace ICE.Utilities
             if (Ready("SelectString") || Ready(PlanetSelect))
                 return true;
             if (ClickTalk())
+                return false;
+            if (Paused("talk", 0.4, 1.3))
                 return false;
             if (EzThrottler.Throttle("Moon travel: talk", 1000) && Utils.TryGetObjectByDataId(npcId, out var obj))
             {
@@ -237,6 +282,10 @@ namespace ICE.Utilities
                 return Fail($"unknown moon {target}");
 
             var index = moon.ExpeditionTabIndex;
+            var hereIndex = CosmicMoonRegistry.TryGetMoon(Player.Territory.RowId, out var hereMoon) ? hereMoon.ExpeditionTabIndex : index;
+            var steps = Math.Abs(index - hereIndex);
+            if (Paused("blast off", 0.8 + 0.5 * steps, 1.8 + 0.9 * steps))
+                return false;
             // value[21] looks like the unlocked-moons bitmask (15 with all four unlocked).
             if (list->AtkValuesCount > 21 && (list->AtkValues[21].UInt & (1u << index)) == 0)
                 return Fail($"{moon.DisplayName} doesn't look unlocked on this character (moon list value[21] = {list->AtkValues[21].UInt})");
@@ -259,7 +308,11 @@ namespace ICE.Utilities
                 // Only the travel confirm; anything else is left for the player (and the step times out).
                 var wanted = ConfirmText();
                 if (yesno.Text.Trim() == wanted)
+                {
+                    if (Paused("confirm", 0.3, 0.9))
+                        return false;
                     yesno.Yes();
+                }
                 else if (EzThrottler.Throttle("Moon travel: other prompt", 10_000))
                     IceLogging.Warning($"A prompt that isn't the travel confirm is open, not answering it: \"{yesno.Text}\" (expected \"{wanted}\")", Tag);
             }
@@ -306,6 +359,10 @@ namespace ICE.Utilities
         private static bool Ready(string addon)
             => GenericHelpers.TryGetAddonByName<AtkUnitBase>(addon, out var a) && GenericHelpers.IsAddonReady(a);
 
+        /// <summary>Whether the travel buttons show: not while Perigee is running a mode (Start goes to Moon today on its
+        /// own), except "Stop travel" during a trip. Callers check it before placing the button on a line.</summary>
+        public static bool ShowButtons => Busy || SchedulerMain.State == IceState.Idle;
+
         /// <summary>"Go to [moon]" (or "Stop travel" while travelling). Disabled with the reason as a tooltip when it can't go.</summary>
         public static void DrawGoButton(uint target, string name, string id)
         {
@@ -315,17 +372,68 @@ namespace ICE.Utilities
                     Stop();
                 return;
             }
-            var idle = SchedulerMain.State == IceState.Idle;
+            if (!ShowButtons)
+                return;
             var can = CanTravel(target, out var why);
-            if (!idle)
-                why = "Perigee is running (Start goes to Moon today on its own)";
-            using (ImRaii.Disabled(!idle || !can))
+            using (ImRaii.Disabled(!can))
             {
                 if (ImGui.SmallButton($"Go to {name}##{id}"))
                     Go(target);
             }
-            if ((!idle || !can) && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            if (!can && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 ImGui.SetTooltip(why);
+            else if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Right-click to go to another moon");
+            if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
+                ImGui.OpenPopup($"MoonTravelPick##{id}");
+            DrawMoonMenu(id);
+        }
+
+        /// <summary>A small "Go to…" button that opens the moon menu (when you're already on the suggested moon).</summary>
+        public static void DrawGoMenuButton(string id)
+        {
+            if (Busy)
+            {
+                if (ImGui.SmallButton($"Stop travel##{id}"))
+                    Stop();
+                return;
+            }
+            if (!ShowButtons)
+                return;
+            if (ImGui.SmallButton($"Go to…##{id}"))
+                ImGui.OpenPopup($"MoonTravelPick##{id}");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Go to another moon");
+            DrawMoonMenu(id);
+        }
+
+        /// <summary>The moon menu: every other moon, greyed out with the reason when travel there isn't possible.</summary>
+        private static void DrawMoonMenu(string id)
+        {
+            if (!ImGui.BeginPopup($"MoonTravelPick##{id}"))
+                return;
+            try
+            {
+                ImGui.TextDisabled("Go to");
+                var here = Player.Territory.RowId;
+                foreach (var moon in CosmicMoonRegistry.All)
+                {
+                    if (moon.TerritoryId == here)
+                        continue;
+                    var can = CanTravel(moon.TerritoryId, out var why);
+                    using (ImRaii.Disabled(!can))
+                    {
+                        if (ImGui.Selectable($"{moon.DisplayName}##{id}{moon.TerritoryId}"))
+                            Go(moon.TerritoryId);
+                    }
+                    if (!can && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                        ImGui.SetTooltip(why);
+                }
+            }
+            finally
+            {
+                ImGui.EndPopup();
+            }
         }
     }
 }

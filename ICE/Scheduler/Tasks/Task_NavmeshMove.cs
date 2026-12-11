@@ -15,7 +15,7 @@ using static ECommons.UIHelpers.AddonMasterImplementations.AddonMaster;
 
 namespace ICE.Scheduler.Tasks
 {
-    internal class Task_NavmeshMove
+    internal partial class Task_NavmeshMove
     {
         // Constants
         private static readonly Random _random = new();
@@ -182,6 +182,16 @@ namespace ICE.Scheduler.Tasks
                 return false;
             }
 
+            // Perigee: stepping aside after being stuck; then stop, so the next tick plans a new path to the target.
+            if (_nudgeUntil != DateTime.MinValue)
+            {
+                if (DateTime.Now < _nudgeUntil)
+                    return false;
+                _nudgeUntil = DateTime.MinValue;
+                P.Navmesh.Stop();
+                return false;
+            }
+
             // Stop navmesh after jump completes
             if (!Player.IsJumping && isJumpInProgress)
             {
@@ -196,7 +206,7 @@ namespace ICE.Scheduler.Tasks
                 lastPosition = Player.Position;
             }
 
-            CheckIfIsStuck();
+            CheckIfIsStuck(pos);
 
             // Handle mounting
             if (!mounted && distanceToTarget > minMountDistance && useMount)
@@ -280,6 +290,7 @@ namespace ICE.Scheduler.Tasks
             if (EzThrottler.Throttle("Telling navmesh to start"))
             {
                 IceLogging.Debug("Telling navmesh to start pathfinding", handle);
+                _nudgeUntil = DateTime.MinValue;
                 whenStarted = DateTime.Now;
                 ResetInfo();
                 IceLogging.DestinationLogs.Log(pos);
@@ -303,6 +314,8 @@ namespace ICE.Scheduler.Tasks
                 return false;
             }
 
+            _stuckAt = null;
+            _stuckCount = 0;
             if (EzThrottler.Throttle($"Met Location throttle", 5000))
             {
                 IceLogging.Debug("We've met the distance threshold for our destination", handle);
@@ -318,7 +331,7 @@ namespace ICE.Scheduler.Tasks
             lastTimeTracked = DateTime.Now;
             isJumpInProgress = false;
         }
-        private static unsafe void CheckIfIsStuck()
+        private static unsafe void CheckIfIsStuck(Vector3 target)
         {
             var currentPos = Player.Position;
             var timeSinceLastChecked = (DateTime.Now - lastTimeTracked).TotalMilliseconds;
@@ -342,23 +355,9 @@ namespace ICE.Scheduler.Tasks
             }
             */
 
-            // If stuck for long enough, try unstuck actions
+            // If stuck for long enough, try unstuck actions — a limited number per snag, then stop (Perigee).
             if (timeSinceLastChecked >= stuckTimeThresholdMs && navmeshStartTime >= stuckTimeThresholdMs)
-            {
-                if (C.RetargetIfStuck && EzThrottler.Throttle("Retarget if stuck", 1000))
-                {
-                    IceLogging.Debug("Stuck detected - stopping navmesh to trigger retarget");
-                    P.Navmesh.Stop();
-                    ResetInfo();
-                    return;
-                }
-
-                if (C.JumpIfStuck_V2 && EzThrottler.Throttle("Using jump action"))
-                {
-                    isJumpInProgress = true;
-                    ActionManager.Instance()->UseAction(ActionType.GeneralAction, 2);
-                }
-            }
+                Unstick(target);
         }
 
         #endregion
@@ -805,7 +804,7 @@ namespace ICE.Scheduler.Tasks
 
             var criticalKey = CosmicHelper.SheetMissionDict[missionId].Critical_MapKey;
 
-            if (!C.UseRedAlertNpc)
+            if (!C.Perigee_RedAlertNpc)
             {
                 IceLogging.Info("We were told not to use the red alert NPC travel method, so we're going to just nope out of here", tag);
                 return true;
@@ -1095,7 +1094,7 @@ namespace ICE.Scheduler.Tasks
             if (!C.UseHubReturn)
                 return true;
 
-            if (!C.UseRedAlertNpc)
+            if (!C.Perigee_RedAlertNpc)
                 return true;
 
             if (!CosmicHelper.SheetMissionDict[missionId].IsCritical)
@@ -1189,6 +1188,9 @@ namespace ICE.Scheduler.Tasks
 
             return true;
         }
+        /// <summary>Perigee: a Red Alert site at most this far by the direct route is walked to; farther, the NPC teleport is used.</summary>
+        private const float RedAlertWalkMax = 150f;
+
         private static bool? FindBestTravel(Vector3 destination, bool waitForBusy, float distance, uint missionId = 0)
         {
             var bestTravel = TravelMethods.Where(x => x.Value.distance != 0)
@@ -1199,6 +1201,23 @@ namespace ICE.Scheduler.Tasks
             foreach(var travelKind in TravelMethods)
             {
                 IceLogging.Verbose($"[{travelKind.Key}] = {travelKind.Value.distance}");
+            }
+
+            // Perigee: for a Red Alert (only red-alert moves pass a mission id), take the NPC teleport whenever it was
+            // costed, unless the site is close by anyway. A walked route across the moon can ride the Cosmoliner
+            // several times, which takes far longer than its path length suggests.
+            if (missionId != 0)
+            {
+                var direct = TravelMethods[TravelTypes.Direct].distance;
+                var npcRoutes = TravelMethods
+                    .Where(x => (x.Key == TravelTypes.RedAlert || x.Key == TravelTypes.Hub_RedAlert) && x.Value.distance != 0)
+                    .OrderBy(x => x.Value.distance)
+                    .ToList();
+                if (npcRoutes.Count > 0 && (direct == 0 || direct > RedAlertWalkMax))
+                {
+                    bestTravel = npcRoutes[0];
+                    IceLogging.Info($"Red Alert: using the NPC teleport ({bestTravel.Key}); the direct route is {(direct == 0 ? "unknown" : $"{direct:0}y")}", "[Navmesh]");
+                }
             }
 
             if (bestTravel.Key == TravelTypes.Aethernet)
@@ -1411,6 +1430,11 @@ namespace ICE.Scheduler.Tasks
                     }
                     else
                     {
+                        // Perigee: after "Yes" the teleport plays out right here (cast, fade, zone-in); interacting
+                        // again during it spams "can't do that now" errors. Wait until the screen is ready and idle.
+                        if (!PlayerHelper.IsScreenReady() || PlayerHelper.CustomIsBusy)
+                            return false;
+
                         if (EzThrottler.Throttle("Log Message"))
                             IceLogging.Verbose("Should be interacting here...", tag);
 

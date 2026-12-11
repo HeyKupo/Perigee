@@ -162,6 +162,31 @@ namespace ICE.Ui
                 ImGui.Separator();
                 Dailies_Settings.Draw();
             }
+            if (C.SelectedMode == ModeSelect.MissionGoldMode)
+            {
+                ImGui.Separator();
+                var allCrafters = C.Perigee_GoldAllCrafters;
+                if (ImGui.Checkbox("All crafters", ref allCrafters))
+                {
+                    C.Perigee_GoldAllCrafters = allCrafters;
+                    C.Save();
+                }
+                ImGuiEx.HelpMarker("Starting Gold Completion on a crafter, pick from every crafter's board, changing class as needed:\n" +
+                                   "-> every ungolded mission of a crafter with a soul crystal in its gearset, so the crystal can move on sooner\n" +
+                                   "-> plus the ungolded missions a crafter without one hasn't tried yet (a first try often golds, e.g. EX -> EX+ chains)\n" +
+                                   "Off, or starting on a gatherer: only the class you start on, as in ICE.");
+                var raHop = C.Perigee_RedAlertHop;
+                if (ImGui.Checkbox("Go where a Red Alert is about to start", ref raHop))
+                {
+                    C.Perigee_RedAlertHop = raHop;
+                    C.Save();
+                }
+                ImGuiEx.HelpMarker("Perigee remembers each moon's Red Alerts on your world (every character on the world adds to it).\n" +
+                                   "They come about every 4 to 5½ hours; the Mech Op schedule on the moon you're on shows one ~10–20 min early.\n" +
+                                   "Between missions, when another moon's next Red Alert is very likely to start within 15 minutes (or is on),\n" +
+                                   "and it has critical missions you still need, Gold Completion goes there.\n" +
+                                   "The Information panel shows what's known for each moon.");
+            }
         }
         public static string HelpInfoText(ModeSelect mode)
         {
@@ -195,7 +220,8 @@ namespace ICE.Ui
                     "-> Will automatically pick all the missions that you do not have currently gold, AND ONLY THOSE MISSIONS.\n" +
                     "-> If it is apart of a sequence chain, it will grab the mission that are needed previously to help complete it, and the missions post if necessary\n" +
                     "-> If it runs out of missions to reroll, it will just continually swap tabs until the mission is available (via provisional or critical)\n" +
-                    "**This will respect the want to grind off class provisionals, and criticals if you have those enabled",
+                    "**This will respect the want to grind off class provisionals, and criticals if you have those enabled\n" +
+                    "Perigee: with \"All crafters\" on, starting on a crafter picks from every crafter's board (see its help).",
                 ModeSelect.DailiesMode =>
                     "Dailies\n" +
                     "-> Does today's Stellar Successes for you: picks each mission (class and mission) and stops when the daily target is met\n" +

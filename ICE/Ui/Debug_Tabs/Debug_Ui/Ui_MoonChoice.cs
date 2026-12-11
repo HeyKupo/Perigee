@@ -196,7 +196,7 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
             ImGui.Checkbox($"Auto ({RefreshSeconds:0}s)", ref _autoRefresh);
             ImGui.SameLine();
             if (ImGui.Button("Copy report"))
-                ImGui.SetClipboardText(BuildReport());
+                ImGui.SetClipboardText(BuildReport(_result));
 
             if (!canRead)
                 ImGui.TextDisabled("Not on a Cosmic Exploration moon (or research not loaded yet): refresh paused.");
@@ -218,7 +218,7 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
                 return;
             var best = r.Moons[0];
             ImGui.TextColored(TitleColor, $"Moon today: {MoonChoice.Summary(best, r.Target)}{(best.Here ? " (you're here)" : "")}");
-            if (!best.Here || MoonTravel.Busy)
+            if ((!best.Here || MoonTravel.Busy) && MoonTravel.ShowButtons)
             {
                 ImGui.SameLine();
                 MoonTravel.DrawGoButton(best.Territory, best.Name, "moonchoice");
@@ -286,13 +286,14 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
             return rows;
         }
 
-        private static string BuildReport()
+        /// <summary>The Copy report text; also written to the Dailies log when a run starts.</summary>
+        internal static string BuildReport(MoonChoice.Result? result)
         {
             var sb = new StringBuilder();
             sb.AppendLine("Perigee Moon choice");
-            if (_result == null)
+            if (result == null)
                 return sb.AppendLine("no result").ToString();
-            var r = _result;
+            var r = result;
             sb.AppendLine($"mode: {MoonChoice.ModeName(r.Target.Mode)} — {r.Target.Description}");
             sb.AppendLine($"moon priority: {string.Join(" > ", MoonChoice.Current().Select(CosmicMoonRegistry.GetDisplayName))}");
             if (r.Moons.Count > 0)

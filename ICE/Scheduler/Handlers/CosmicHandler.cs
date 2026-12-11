@@ -33,6 +33,18 @@ namespace ICE.Utilities
                 wksMission.BasicMissions();
         }
 
+        /// <summary>Perigee: seconds left on the current mission's timer, or null when there's no timer.</summary>
+        internal unsafe static long? MissionSecondsLeft()
+        {
+            var c = UIState.Instance()->MassivePcContentTodo.Director;
+            if (c == null)
+                return null;
+            var todo = c->MassivePcContentTodos[1];
+            if (!todo[1].Enabled)
+                return null;
+            return todo[1].EndTimestamp - Framework.GetServerTime();
+        }
+
         internal unsafe static bool IsMissionTimedOut()
         {
             var c = UIState.Instance()->MassivePcContentTodo.Director;

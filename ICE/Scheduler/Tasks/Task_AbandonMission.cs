@@ -82,6 +82,7 @@ namespace ICE.Scheduler.Tasks
                 }
                 else
                 {
+                    Task_CheckMissions.NoteAbandoned(CosmicHelper.CurrentLunarMission); // Perigee: don't try it again yet
                     AbandonMissionInstance();
                     IceLogging.Debug("Abandoning the mission", tag);
                     WasAbandoned = true;

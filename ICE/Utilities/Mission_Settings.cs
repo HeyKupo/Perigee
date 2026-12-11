@@ -6,6 +6,10 @@ namespace ICE.Utilities
     {
         // States that get set in the main Ui
         internal static bool StopAfterCurrent = false;
+        /// <summary>Perigee: "stop after current" goes through the hub check first (gamba wheel, shop, repair, relic),
+        /// then stops instead of grabbing a mission. Stopping straight after the turn-in skipped those, so lunar credits
+        /// capped when doing one mission at a time.</summary>
+        internal static bool StopAfterHub = false;
         internal static uint previousAbandonRank = 0;
 
         internal static ModeSelect Mode = ModeSelect.Standard;

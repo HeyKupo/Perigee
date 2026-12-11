@@ -131,14 +131,14 @@ namespace ICE.Ui.MainUi.Settings.Settings_Table
                 C.Save();
             }
 
-            bool useRedAlertNpc = C.UseRedAlertNpc;
+            bool useRedAlertNpc = C.Perigee_RedAlertNpc;
             if (ImGui.Checkbox("Use Red Alert NPC for travel", ref useRedAlertNpc))
             {
-                C.UseRedAlertNpc = useRedAlertNpc;
+                C.Perigee_RedAlertNpc = useRedAlertNpc;
                 C.Save();
             }
-            ImGui.SameLine();
-            ImGui.TextDisabled("Beta, might not work");
+            ImGuiEx.HelpMarker("For a Red Alert mission, teleport to the site with the hub's Red Alert NPC (Lefleda) " +
+                "instead of travelling across the moon, unless the site is close by anyway.");
 
             bool avoidStellarReturn = C.AvoidStellarReturn;
             if (ImGui.Checkbox("Avoid Stellar Return for pathing", ref avoidStellarReturn))
@@ -201,43 +201,24 @@ namespace ICE.Ui.MainUi.Settings.Settings_Table
             ImGuiEx.IconWithText(FontAwesomeIcon.ExclamationTriangle, "Stuck Detection");
             ImGui.Dummy(new Vector2(0, 5));
 
-            bool unstuckEnabled = C.JumpIfStuck_V2 || C.RetargetIfStuck;
-            if (ImGui.Checkbox("If stuck during nav movement:", ref unstuckEnabled))
+            var jump = C.JumpIfStuck_V2;
+            if (ImGui.Checkbox("Jump when stuck", ref jump))
             {
-                if (unstuckEnabled)
-                    C.JumpIfStuck_V2 = true;
-                else
-                {
-                    C.JumpIfStuck_V2 = false;
-                    C.RetargetIfStuck = false;
-                }
+                C.JumpIfStuck_V2 = jump;
                 C.Save();
             }
             ImGui.SameLine();
             ImGuiEx.HelpMarker(
-                "When stuck during navmesh movement for the configured delay:\n" +
-                "- Jump: attempts to jump over the obstacle\n" +
-                "- Retarget: stops and re-pathfinds to the destination (re-randomizes if enabled)");
-            if (!unstuckEnabled) ImGui.BeginDisabled();
-            if (ImGui.RadioButton("Jump", C.JumpIfStuck_V2 && !C.RetargetIfStuck))
-            {
-                C.JumpIfStuck_V2 = true;
-                C.RetargetIfStuck = false;
-                C.Save();
-            }
+                "When navmesh movement makes no progress for the time below, Perigee tries to get free a limited number of times:\n" +
+                "step aside and plan a new path, jump, step aside the other way, jump (no jumps if this is off).\n" +
+                "Still stuck in the same place after that: it stops moving and stops the run, with a chat line,\n" +
+                "so it never keeps bumping into a wall where other players can see it.");
             ImGui.SameLine();
-            if (ImGui.RadioButton("Retarget", C.RetargetIfStuck))
-            {
-                C.RetargetIfStuck = true;
-                C.JumpIfStuck_V2 = false;
-                C.Save();
-            }
-            ImGui.SameLine();
-            ImGui.Text("after");
+            ImGui.Text("Stuck after");
             ImGui.SameLine();
             int stuckDelay = C.StuckDelayMs;
             ImGui.SetNextItemWidth(100);
-            if (ImGui.SliderInt("ms stuck###StuckDelay", ref stuckDelay, 500, 3000))
+            if (ImGui.SliderInt("ms###StuckDelay", ref stuckDelay, 500, 3000))
             {
                 if (C.StuckDelayMs != stuckDelay)
                 {
@@ -245,7 +226,6 @@ namespace ICE.Ui.MainUi.Settings.Settings_Table
                     C.SaveDebounced();
                 }
             }
-            if (!unstuckEnabled) ImGui.EndDisabled();
         }
         private static void CraftingLocations()
         {

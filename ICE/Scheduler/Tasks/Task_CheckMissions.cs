@@ -3,6 +3,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.WKS;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using ICE.Sounds;
 using ICE.Utilities.Cosmic_Helper;
+using ICE.Utilities.Dailies;
 using ICE.Utilities.GatheringHelper;
 using ICE.Utilities.GatheringHelper.RouteLoader;
 using System.Collections.Generic;
@@ -11,7 +12,7 @@ using static ECommons.UIHelpers.AddonMasterImplementations.AddonMaster;
 
 namespace ICE.Scheduler.Tasks
 {
-    internal static class Task_CheckMissions
+    internal static partial class Task_CheckMissions
     {
         public enum MissionKind
         {
@@ -50,6 +51,14 @@ namespace ICE.Scheduler.Tasks
             if (Mission_Settings.Mode == ModeSelect.DailiesMode)
             {
                 Task_Dailies.Enqueue();
+                return;
+            }
+            // Perigee: Relic Grind picks the class (not when an Agenda entry set it); a new class mid-run → back to
+            // Start to check Moon today for it.
+            if (Mission_Settings.Mode == ModeSelect.RelicMode && C.SelectedMode == ModeSelect.RelicMode && RelicClass.Choose(out _))
+            {
+                MoonTravel.ResetRun();
+                SchedulerMain.State = IceState.Start;
                 return;
             }
 
@@ -316,6 +325,18 @@ namespace ICE.Scheduler.Tasks
 
             if (MissionLibrary.All(x => x.Value.Count == 0))
             {
+                // Perigee: Gold Completion across crafters keeps going while any crafter has something left (here or
+                // on another moon: GoldPick / GoldHop), even when the class it's on has nothing left here.
+                if (modeSelected == ModeSelect.MissionGoldMode && GoldPool.Active)
+                {
+                    GoldPool.AnnounceDone();
+                    if (GoldPool.AnyLeft())
+                    {
+                        IceLogging.Info($"Nothing left for {(Job)Mission_Settings.SelectedJob} here; Gold Completion goes on with the other crafters", tag);
+                        return true;
+                    }
+                    IceLogging.ChatInfo("Gold Completion: nothing left for the crafters to gold (or try) on any moon.", "[Perigee]");
+                }
                 if (modeSelected == ModeSelect.RelicMode && C.XPRelicOnlyEnabled)
                 {
                     IceLogging.ChatInfo("\"Only selected missions\" is enabled for Relic Grind, but no selected missions match your current job. Please select missions for this job, switch jobs, or disable the option.", "[Perigee]");
@@ -407,6 +428,24 @@ namespace ICE.Scheduler.Tasks
             if (GenericHelpers.TryGetAddonMaster<WKSMission>("WKSMission", out var x) && x.IsAddonReady
                 || CosmicHandler.CanQueryMissionsWithoutUi())
             {
+                if (Mission_Settings.Mode is ModeSelect.MissionGoldMode)
+                {
+                    // Perigee: Gold Completion picks across critical / provisional / standard at once (GoldPick),
+                    // then hops moons or falls back to ICE's reroll / wait (FindReroll).
+                    var droneFirst = C.MissionTypePrio.IndexOf(MissionTypes.DroneSearch) is var d && d >= 0
+                        && C.MissionTypePrio.Where(t => t is MissionTypes.Critical or MissionTypes.Provisional or MissionTypes.Standard)
+                            .All(t => C.MissionTypePrio.IndexOf(t) > d);
+                    var drone = C.MissionTypePrio.Contains(MissionTypes.DroneSearch) && C.Cosmodrone_Run
+                        && CosmicMoonRegistry.TryGetMoon(Player.Territory.RowId, out var droneHub) && droneHub.HasCosmodrome;
+                    if (drone && droneFirst)
+                        P.TaskManager.Enqueue(() => Task_ArtifactSearch.RefreshMapInfo(), "Inserting Drone Task");
+                    P.TaskManager.Enqueue(() => GoldPick(), "Gold Completion: picking a mission");
+                    if (drone && !droneFirst)
+                        P.TaskManager.Enqueue(() => Task_ArtifactSearch.RefreshMapInfo(), "Inserting Drone Task");
+                    P.TaskManager.Enqueue(() => FindReroll(), "Find mission to reroll for");
+                    return true;
+                }
+
                 foreach (var type in C.MissionTypePrio)
                 {
                     switch (type)
@@ -993,8 +1032,12 @@ namespace ICE.Scheduler.Tasks
 
             P.TaskManager.EnqueueMulti
                 (
+                    // Perigee: GP before setting off (what's known now: live on a gatherer, else the last estimate), and
+                    // again at the accept, after the class change, when it's readable.
+                    new(() => GpWait.ReadyToAccept(missionId, beforeTravel: true), "Perigee: waiting for GP to refill"),
                     new(() => CheckForMovementRequired(missionId), "Checking to see if we need to move to mission"),
                     new(() => Mission_ChangeJob(missionId), "Changing to correct job for mission"),
+                    new(() => GpWait.ReadyToAccept(missionId), "Perigee: waiting for GP to refill"),
                     new(() => GrabMission(missionId), "Grabbing mission to initate")
                 );
         }
@@ -1018,6 +1061,7 @@ namespace ICE.Scheduler.Tasks
             }
         }
         private static Vector3 randomFishingHole = Vector3.Zero;
+
         private static bool? CheckForMovementRequired(uint missionId)
         {
             string tag = "[Check Missions: Movement Check]";
@@ -1030,6 +1074,13 @@ namespace ICE.Scheduler.Tasks
             if (UnsupportedMissions.Ids.Contains(missionId))
             {
                 IceLogging.Info("Mission is currently in manual mode, or not supported. So not going to pathfind to it.", tag);
+                return true;
+            }
+            else if (AcceptBeforeTravel(sheetInfo) && CosmicHelper.CurrentLunarMission == 0)
+            {
+                // Red Alert missions can stop being selectable near the end of the alert; accept first, travel after
+                // (crafters already work this way: craft anywhere, then travel to turn in).
+                IceLogging.Info("Red Alert mission: accepting it before travelling to the site", tag);
                 return true;
             }
             else if (!P.Navmesh.Installed)
@@ -1064,7 +1115,7 @@ namespace ICE.Scheduler.Tasks
 
                     IceLogging.Verbose("If we've gotten this far, that means we need to figure out a path to go to the node. Doing so now", tag);
                     var randomPosition = Task_NavmeshMove.Gather_RandomFanPosition(startNode);
-                    Task_NavmeshMove.Enqueue_NavmeshTask(randomPosition);
+                    MoveToMissionSpot(randomPosition, missionId, sheetInfo);
 
                     return true;
                 }
@@ -1100,7 +1151,7 @@ namespace ICE.Scheduler.Tasks
                         else
                         {
                             IceLogging.Verbose($"We have a custom fishing hole set, and we're not within fishing range. Queueing up moving to it: {fishingLoc.Value}");
-                            Task_NavmeshMove.Enqueue_NavmeshTask(fishingLoc.Value);
+                            MoveToMissionSpot(fishingLoc.Value, missionId, sheetInfo);
                             randomFishingHole = Vector3.Zero;
                             return true;
                         }
@@ -1130,7 +1181,7 @@ namespace ICE.Scheduler.Tasks
                 else
                 {
                     IceLogging.Verbose("If we've gotten this far, that means we need to figure out a path to go to the node. Doing so now");
-                    Task_NavmeshMove.Enqueue_NavmeshTask(randomFishingHole);
+                    MoveToMissionSpot(randomFishingHole, missionId, sheetInfo);
                     randomFishingHole = Vector3.Zero;
                     return true;
                 }
@@ -1167,13 +1218,17 @@ namespace ICE.Scheduler.Tasks
             return false;
         }
         private static int retryCheck = 0;
+
         private static bool? GrabMission(uint missionId, bool reroll = false)
         {
             string tag = "[Check Missions: Grab Mission]";
+            RerollMissionId = reroll ? missionId : 0;
 
             if (CosmicHelper.CurrentLunarMission != 0)
             {
                 retryCheck = 0;
+                _acceptMission = 0;
+                _acceptTries = 0;
                 Mission_Settings.ResetNodeCounter();
 
                 if (reroll)
@@ -1188,6 +1243,11 @@ namespace ICE.Scheduler.Tasks
                 }
                 Mission_Settings.nodeTotal = 0;
                 P.TaskManager.Tasks.Clear();
+                // Perigee: a Red Alert gathering/fishing mission is accepted first (see CheckForMovementRequired), so
+                // travel to the site now; the mission runs once the queue is empty, i.e. after arriving.
+                var accepted = CosmicHelper.CurrentLunarMission;
+                if (!reroll && CosmicHelper.SheetMissionDict.TryGetValue(accepted, out var acceptedInfo) && AcceptBeforeTravel(acceptedInfo))
+                    P.TaskManager.Enqueue(() => CheckForMovementRequired(accepted), "Red Alert: travelling to the site after accepting");
                 IceLogging.Debug($"State upon exiting: {SchedulerMain.State}");
                 return true;
             }
@@ -1203,7 +1263,26 @@ namespace ICE.Scheduler.Tasks
                     if (allmissions.Contains(missionId))
                     {
                         if (EzThrottler.Throttle("Selecting Mission", 1000))
+                        {
+                            // Perigee: on the board but the accept keeps failing → the game refuses it for now; move on.
+                            if (_acceptMission != missionId)
+                            {
+                                _acceptMission = missionId;
+                                _acceptTries = 0;
+                            }
+                            if (++_acceptTries > AcceptTriesToBlock)
+                            {
+                                _acceptBlocked[missionId] = AcceptBlockedUntil(missionId);
+                                _acceptMission = 0;
+                                _acceptTries = 0;
+                                IceLogging.ChatInfo($"Can't accept {sheetInfo.Name} until another mission is completed; skipping it until then.", "[Perigee]");
+                                Utilities.Conditions.ConditionsLog.Write("accept_blocked", ("id", missionId), ("name", sheetInfo.Name));
+                                P.TaskManager.Tasks.Clear();
+                                SchedulerMain.State = IceState.GrabMission;
+                                return true;
+                            }
                             InitiateMission(missionId);
+                        }
                     }
                     else
                     {
@@ -1256,9 +1335,30 @@ namespace ICE.Scheduler.Tasks
                 WKSInstance->MissionModule->InitiateMission((ushort)missionId);
             }
         }
+
         private static bool? FindReroll()
         {
             string tag = "[Check Missions: Find Reroll]";
+
+            // Perigee: in Gold Completion, try another moon's board before rerolling by abandoning or waiting here.
+            if (Mission_Settings.Mode == ModeSelect.MissionGoldMode && GoldHop.TryHop())
+                return true;
+
+            // Perigee: a gatherer waiting for GP to refill: a re-roll can't help, wait (the pick takes it once GP is full).
+            if (Mission_Settings.Mode == ModeSelect.MissionGoldMode && GpWait.IsGatherer(Mission_Settings.SelectedJob) && GpWait.Blocked)
+            {
+                EnterWaitForSpecialMissions(tag);
+                return true;
+            }
+
+            // Perigee: the crafter pool has looked at every class's board already; ICE's re-roll only cycles the selected
+            // class's tab, accepting and abandoning about once a second, and can loop forever when nothing it
+            // wants can come from a re-roll. Wait instead: rechecks every 15 s, hops when worth it.
+            if (Mission_Settings.Mode == ModeSelect.MissionGoldMode && GoldPool.Active)
+            {
+                EnterWaitForSpecialMissions(tag);
+                return true;
+            }
 
             if (WaitingForSpecialMissions())
             {

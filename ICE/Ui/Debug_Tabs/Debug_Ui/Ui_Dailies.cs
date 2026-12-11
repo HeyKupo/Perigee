@@ -50,7 +50,8 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
             ImGui.Checkbox("Auto (2s)", ref _autoRefresh);
             ImGui.SameLine();
             if (ImGui.Button("Copy report"))
-                ImGui.SetClipboardText(BuildReport());
+                ImGui.SetClipboardText(BuildReport(_plan, _successes, _moons));
+            DrawLogSetting();
 
             ImGui.TextDisabled($"Settings enabled (edit under Mode Selection → Dailies): {SettingsText()}");
             if (!canRead)
@@ -128,6 +129,7 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
             ImGui.BulletText(p.LevelingNote);
             ImGui.Text($"Class order: {string.Join(" > ", p.Order.Select(c => c.Abbrev))}");
             DrawDoneTable();
+            DrawGoldRecord();
 
             ImGui.Spacing();
             DrawClassTable(p);
@@ -326,17 +328,79 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
             c.PickedMission == 0 ? "-" : $"{MissionLabel(c.PickedMission)} ({c.PickedMissionNote})",
         };
 
-        private static string BuildReport()
+        /// <summary>Dailies log on/off and its folder (see DailiesLog).</summary>
+        private static void DrawLogSetting()
+        {
+            var on = C.Dailies_LogToFile;
+            if (ImGui.Checkbox("Write Dailies log", ref on))
+            {
+                C.Dailies_LogToFile = on;
+                C.Save();
+            }
+            ImGuiEx.HelpMarker("Writes what Dailies decided and how it went to a text file per day, for tuning: " +
+                "the moon choice when a run starts, this report at every pick, every mission's result and time, and why a run stopped.");
+            ImGui.SameLine();
+            var cond = C.Perigee_ConditionsLog;
+            if (ImGui.Checkbox("Write conditions log", ref cond))
+            {
+                C.Perigee_ConditionsLog = cond;
+                C.Save();
+            }
+            ImGuiEx.HelpMarker("For tuning the predictions, any mode: a JSON line per event in conditions-YYYY-MM-DD.jsonl (same folder).\n" +
+                "Moons entered / left, Red Alert and Mech Ops state changes (with the game's timer), Red Alert starts against the\n" +
+                "forecast made just before, weather changes against the forecast, provisional / timed / weather / critical missions\n" +
+                "appearing and leaving the boards, every 15 min each moon's Red Alert outlook, Gold Completion picks and hops\n" +
+                "(with each moon's scores), and every mission's result. No names: characters are a short anonymous tag.");
+            ImGui.SameLine();
+            var fish = C.Perigee_FishLog;
+            if (ImGui.Checkbox("Log FSH missions", ref fish))
+            {
+                C.Perigee_FishLog = fish;
+                C.Save();
+            }
+            ImGuiEx.HelpMarker("For tuning fishing presets: a JSON line per event in fishing-YYYY-MM-DD.jsonl (same folder), only during\n" +
+                "FSH missions. Mission start / end, every cast (GP, fishing buffs, bait), bite (seconds since the cast), catch (fish,\n" +
+                "seconds since the cast and the bite) and every other game log message there (id and numbers only).\n" +
+                "No names: characters are a short anonymous tag.");
+            if (!on && !cond && !fish)
+                return;
+            ImGui.SameLine();
+            var folder = C.Dailies_LogFolder;
+            ImGui.SetNextItemWidth(360);
+            if (ImGui.InputText("Folder##dailiesLogFolder", ref folder, 260))
+            {
+                C.Dailies_LogFolder = folder;
+                C.SaveDebounced();
+            }
+            ImGui.SameLine();
+            if (ImGui.Button("Open##dailiesLogFolder"))
+            {
+                try
+                {
+                    System.IO.Directory.CreateDirectory(DailiesLog.Folder);
+                    GenericHelpers.ShellStart(DailiesLog.Folder);
+                }
+                catch (Exception ex)
+                {
+                    _status = $"Couldn't open the log folder: {ex.Message}";
+                }
+            }
+            if (string.IsNullOrWhiteSpace(C.Dailies_LogFolder))
+                ImGui.TextDisabled($"Empty folder = {DailiesLog.DefaultFolder}");
+        }
+
+        /// <summary>The Copy report text; also written to the Dailies log at every pick.</summary>
+        internal static string BuildReport(DailiesPlanner.Plan? plan, DailiesReader.SuccessInfo? successes, MoonChoice.Result? moons)
         {
             var sb = new StringBuilder();
             sb.AppendLine("Perigee Dailies dry run");
             sb.AppendLine($"settings enabled: {SettingsText()}");
-            sb.AppendLine(_successes == null ? "stellar successes: not read" : $"stellar successes: {_successes.Points}/{_successes.Target}");
-            if (_moons is { Moons.Count: > 0 } moons)
+            sb.AppendLine(successes == null ? "stellar successes: not read" : $"stellar successes: {successes.Points}/{successes.Target}");
+            if (moons is { Moons.Count: > 0 })
                 sb.AppendLine($"moon today: {MoonChoice.Summary(moons.Moons[0], moons.Target)}");
-            if (_plan != null)
+            if (plan != null)
             {
-                var p = _plan;
+                var p = plan;
                 sb.AppendLine($"moon: {p.MoonName} cap={p.MoonCap} chain={p.ChainCount?.ToString() ?? "unknown"}");
                 foreach (var note in p.Notes)
                     sb.AppendLine($"note: {note}");
@@ -345,6 +409,7 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
                 sb.AppendLine($"leveling: {p.LevelingNote}");
                 sb.AppendLine($"class order: {string.Join(" > ", p.Order.Select(c => c.Abbrev))}");
                 sb.AppendLine($"done today: {DoneTodayText()}");
+                AppendGoldRecord(sb);
                 foreach (var e in DailiesDoneTracker.LogToday((ulong)Player.CID))
                     sb.AppendLine($"  {e.EndedUtc.ToLocalTime():HH:mm} | {MissionLabel(e.Id)} | {JobName(e.Job)} | {CosmicMoonRegistry.GetDisplayName(e.Territory)} | {ResultText(e.Result)} | {(e.Pick.Length > 0 ? e.Pick : "not picked by Dailies")}");
                 foreach (var (title, rows) in MissionsUp(p))
@@ -458,6 +523,77 @@ namespace ICE.Ui.Debug_Tabs.Debug_Ui
             if (C.Dailies_DoLAtMaxBonus)
                 parts.Add("DoL on max bonus");
             return string.Join("; ", parts);
+        }
+
+        /// <summary>This character's gold record per mission (GoldRecord), lowest odds first.</summary>
+        private static List<(uint Id, global::ICE.ConfigFiles.Config.MissionGoldRecord R)> GoldRows()
+            => GoldRecord.For((ulong)Player.CID).Select(kv => (kv.Key, kv.Value))
+                .OrderBy(x => GoldRecord.Odds(x.Value) ?? 2).ThenByDescending(x => x.Value.GoldTries).ThenBy(x => x.Key).ToList();
+
+        private static void DrawGoldRecord()
+        {
+            var rows = GoldRows();
+            var tries = rows.Sum(x => x.R.GoldTries);
+            var golds = rows.Sum(x => x.R.Golds);
+            if (!ImGui.CollapsingHeader($"Gold record (this character): {golds}/{tries} golds on {rows.Count} missions###dailiesGoldRecord"))
+                return;
+            ImGui.TextDisabled("Recorded from now on, when a mission ends. A gold try = ended at gold, or Perigee went for gold (Dailies pick, Gold Completion). Not used by the planner yet.");
+            if (rows.Count == 0)
+                return;
+            var flags = ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Resizable;
+            if (!ImGui.BeginTable("DailiesGoldRecord", 8, flags))
+                return;
+            foreach (var h in new[] { "Mission", "Class", "Moon", "Golds / tries", "Avg gold", "Ended", "Last", "" })
+                ImGui.TableSetupColumn(h);
+            ImGui.TableHeadersRow();
+            uint forget = 0;
+            var i = 0;
+            foreach (var row in GoldRecordCells(rows))
+            {
+                ImGui.TableNextRow();
+                foreach (var cell in row)
+                {
+                    ImGui.TableNextColumn();
+                    ImGui.TextUnformatted(cell);
+                }
+                ImGui.TableNextColumn();
+                if (ImGui.SmallButton($"Forget##goldRecord{rows[i].Id}"))
+                    forget = rows[i].Id;
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Remove this character's record for this mission (e.g. a wrong result).");
+                i++;
+            }
+            ImGui.EndTable();
+            if (forget != 0 && C.Perigee_GoldRecords.TryGetValue((ulong)Player.CID, out var mine) && mine.Remove(forget))
+                C.Save();
+        }
+
+        private static IEnumerable<string[]> GoldRecordCells(List<(uint Id, global::ICE.ConfigFiles.Config.MissionGoldRecord R)> rows)
+        {
+            foreach (var (id, r) in rows)
+            {
+                CosmicHelper.SheetMissionDict.TryGetValue(id, out var m);
+                yield return new[]
+                {
+                    MissionLabel(id),
+                    m == null || m.Jobs.Count == 0 ? "-" : string.Join("/", m.Jobs.Select(j => JobName(j))),
+                    m == null ? "-" : CosmicMoonRegistry.GetDisplayName(m.TerritoryId),
+                    r.GoldTries == 0 ? "-" : $"{r.Golds}/{r.GoldTries} ({GoldRecord.Odds(r):P0})",
+                    r.GoldTimed == 0 ? "-" : $"{r.GoldSeconds / r.GoldTimed:0} s",
+                    r.Ends.ToString(),
+                    $"{r.LastResult}, {r.LastUtc.ToLocalTime():MM-dd HH:mm}",
+                };
+            }
+        }
+
+        private static void AppendGoldRecord(StringBuilder sb)
+        {
+            var rows = GoldRows();
+            sb.AppendLine($"gold record (this character): {rows.Sum(x => x.R.Golds)}/{rows.Sum(x => x.R.GoldTries)} golds on {rows.Count} missions");
+            if (rows.Count > 0)
+                sb.AppendLine("  mission | class | moon | golds / tries | avg gold | ended | last");
+            foreach (var row in GoldRecordCells(rows))
+                sb.AppendLine("  " + string.Join(" | ", row));
         }
 
         /// <summary>Done today (skipped by the planner): one row per mission, with what Dailies picked it for.</summary>

@@ -781,6 +781,14 @@ public static class CosmicTables
                   : CosmicHelper.WeatherIconDict[item.SheetInfo.Weather].GetWrapOrEmpty();
 
                 ImGui.Image(texture.Handle, size);
+                // Perigee: when the mission's weather comes (forecast, local time).
+                if (item.SheetInfo.IsWeather && ImGui.IsItemHovered())
+                {
+                    ImGui.BeginTooltip();
+                    foreach (var line in global::ICE.Utilities.Conditions.WeatherOutlook.TooltipLines(item.SheetInfo))
+                        ImGui.Text(line);
+                    ImGui.EndTooltip();
+                }
             }
             else
             {
@@ -1694,6 +1702,14 @@ public static class CosmicTables
                   : CosmicHelper.WeatherIconDict[item.SheetInfo.Weather].GetWrapOrEmpty();
 
                 ImGui.Image(texture.Handle, size);
+                // Perigee: when the mission's weather comes (forecast, local time).
+                if (item.SheetInfo.IsWeather && ImGui.IsItemHovered())
+                {
+                    ImGui.BeginTooltip();
+                    foreach (var line in global::ICE.Utilities.Conditions.WeatherOutlook.TooltipLines(item.SheetInfo))
+                        ImGui.Text(line);
+                    ImGui.EndTooltip();
+                }
             }
             else
             {

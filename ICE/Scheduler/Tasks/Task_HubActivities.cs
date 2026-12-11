@@ -73,6 +73,17 @@ namespace ICE.Scheduler
         {
             if (CosmicHelper.CrafterJobList.Contains((uint)Player.Job))
             {
+                // Perigee: craft right where the hub business ended, like a player does; walk back only to the crafter
+                // location the user saved for this moon. Walking back to the exact same spot after every hub trip
+                // looked scripted, and when the spot was wherever the last mission left you it could be across the
+                // moon (e.g. a fishing spot, reached again on the Cosmoliner).
+                var territory = Player.Territory.RowId;
+                var saved = C.CrafterLocations.TryGetValue(territory, out var savedSpot) && Vector3.Distance(craftingSpot, savedSpot) < 10;
+                if (craftingSpot == Vector3.Zero || !saved)
+                {
+                    IceLogging.Info("Crafting here after the hub (no saved crafter location to return to)");
+                    return true;
+                }
                 if (!Task_NavmeshMove.Task_NavTo(craftingSpot, true, 1, false).Value)
                 {
                     return false;

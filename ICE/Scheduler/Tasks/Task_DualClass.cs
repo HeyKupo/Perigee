@@ -120,6 +120,10 @@ namespace ICE.Scheduler.Tasks
                 return false;
             }
 
+            // Perigee: send this mission's solver settings to Artisan first, as the normal craft task does (ICE skipped
+            // this for dual-class missions, so Artisan used whatever solver it had used last).
+            P.Artisan.CheckArtisanSettings((ushort)mainCraft.RecipeId, id, mainCraft.ExpertCraft, Mission_Settings.Mode == ModeSelect.LevelMode);
+
             if (PlayerHelper.GetItemCount(itemId, out var count) && count < dualCraftAmount)
             {
                 // We have enough to craft. Telling it to craft the item... x amount of times

@@ -123,6 +123,7 @@ namespace ICE.Scheduler.Tasks
 
                 // Complete the timer and get duration
                 var duration = P.MissionTimer.CompleteMission();
+                Task_CheckMissions.ClearAcceptBlocks(); // Perigee: abandoned missions can be accepted again
 
                 if (P.AutoHook.Installed)
                 {
@@ -137,8 +138,9 @@ namespace ICE.Scheduler.Tasks
 
                 if (Mission_Settings.StopAfterCurrent)
                 {
-                    IceLogging.Debug($"Stop after current was enabled. Stopping now", "[Task Turnin]");
-                    SchedulerMain.State = IceState.Idle;
+                    IceLogging.Debug($"Stop after current was enabled. Hub check, then stopping", "[Task Turnin]");
+                    Mission_Settings.StopAfterHub = true;
+                    SchedulerMain.State = IceState.Start;
                     return true;
                 }
                 else
@@ -341,9 +343,10 @@ namespace ICE.Scheduler.Tasks
             IceLogging.Info("Gold Check is complete, and checking to see what state we need to be in post cleanup");
             if (Mission_Settings.StopAfterCurrent)
             {
-                IceLogging.Info("We're stopping after this mission", "[Gold Check Task]");
+                IceLogging.Info("We're stopping after this mission (after the hub check)", "[Gold Check Task]");
                 Mission_Settings.StopAfterCurrent = false;
-                SchedulerMain.State = IceState.Idle;
+                Mission_Settings.StopAfterHub = true;
+                SchedulerMain.State = IceState.Start;
 
                 if (C.PlaySoundAlert)
                     _ = SoundPlayer.PlaySoundAsync();

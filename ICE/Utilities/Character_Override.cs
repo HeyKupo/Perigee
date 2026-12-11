@@ -43,5 +43,6 @@ namespace ICE.Utilities
         public static string Dailies_Perks => Ov?.Dailies_Perks ?? G.Dailies_Perks;
         public static string Dailies_HardMissions => Ov?.Dailies_HardMissions ?? G.Dailies_HardMissions;
         public static string Dailies_MoonPriority => Ov?.Dailies_MoonPriority ?? G.Dailies_MoonPriority;
+        public static string Dailies_MoonWants => Ov?.Dailies_MoonWants ?? G.Dailies_MoonWants;
     }
 }
