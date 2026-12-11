@@ -3,9 +3,9 @@
     "Author": "HeyKupo",
     "Name": "Perigee",
     "InternalName": "Perigee",
-    "AssemblyVersion": "1.0.0.1",
-    "Punchline": "Plans and runs your Cosmic Exploration day: dailies, gold, relic and leveling, on the best moon.",
-    "Description": "Daily planning across every class: today's Stellar Successes in three missions, toward your own per-character priorities. A moon recommendation for every mode. Plus mission rerolling, Relic XP Grind, Gold Completion and Leveling modes.\n\nBased on Ice's Cosmic Exploration (ICE), GPLv3.\n\n/perigee opens the main window.",
+    "AssemblyVersion": "1.1.0.0",
+    "Punchline": "Plans and runs your Cosmic Exploration day: efficiency through prediction, not brute force.",
+    "Description": "Built on Ice's Cosmic Exploration (ICE). Adds:\n• Dailies mode: today's Stellar Successes in three missions across every class, toward your own per-character priorities.\n• Gold Completion across all classes at once: rare windows and Red Alerts first, soul crystal classes prioritized.\n• Forecasts for Red Alerts, weather and timed-mission windows, and Mech Ops.\n• A recommended moon for every mode, with travel and hops between moons.\n• An overlay overview with Gold Progress per class.\n\nDon't run it alongside ICE. GPLv3. /perigee opens the main window.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/HeyKupo/Perigee",
     "IconUrl": "https://raw.githubusercontent.com/HeyKupo/Perigee/heykupo/ICE/images/icon.png",
@@ -24,7 +24,9 @@
       "missions",
       "crafting",
       "gathering",
-      "automation"
+      "automation",
+      "red alerts",
+      "fishing"
     ],
     "DalamudApiLevel": 15,
     "LoadPriority": 0,
@@ -35,6 +37,6 @@
     "DownloadLinkUpdate": "https://github.com/HeyKupo/Perigee/releases/latest/download/latest.zip",
     "DownloadLinkTesting": "https://github.com/HeyKupo/Perigee/releases/latest/download/latest.zip",
     "DownloadCount": 0,
-    "LastUpdate": 1796423678
+    "LastUpdate": 1796983687
   }
 ]
